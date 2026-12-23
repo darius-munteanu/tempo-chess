@@ -4,7 +4,7 @@ Free analysis for your Chess.com games. Tempo reviews every game with Stockfish 
 
 ## Install
 
-1. Download **Tempo-Setup** from the [latest release](https://github.com/darius-munteanu/tempo-public/releases/latest) and run it. It needs 64-bit Windows 10 or 11.
+1. Download **Tempo-Setup** from the [latest release](https://github.com/darius-munteanu/tempo-chess/releases/latest) and run it. It needs 64-bit Windows 10 or 11.
 2. Open **Tempo Chess** from the Start menu.
 3. Type your Chess.com username and pick your profile when it appears. No password needed.
 
