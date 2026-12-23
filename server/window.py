@@ -2,8 +2,8 @@
 import ctypes, subprocess, sys, time, traceback, webbrowser
 from pathlib import Path
 
-ROOT=Path(__file__).resolve().parent
-APP_ID='TempoChess.Study'  # Must match AppUserModelID in installer.iss.
+ROOT=Path(__file__).resolve().parents[1]
+APP_ID='TempoChess.Study'  # Must match AppUserModelID in installer/tempo.iss.
 
 def app_windows():
     """Visible Tempo app windows, excluding ordinary browser windows showing a Tempo tab."""
@@ -49,7 +49,7 @@ def brand(hwnd):
     release=ctypes.WINFUNCTYPE(ctypes.c_ulong,ctypes.c_void_p)(table[2])
     group=guid('9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3')
     try:
-        for pid,text in ((2,f'"{sys.executable}" "{ROOT/"server.py"}" --app'),(3,str(ROOT/'assets'/'chess.ico')),
+        for pid,text in ((2,f'"{sys.executable}" "{ROOT/"server"/"server.py"}" --app'),(3,str(ROOT/'assets'/'chess.ico')),
                          (4,'Tempo Chess'),(5,APP_ID)):
             put(store,ctypes.byref(PropertyKey(group,pid)),ctypes.byref(Variant(kind=31,text=text)))
         commit(store)

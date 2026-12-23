@@ -3,7 +3,7 @@
 param([switch]$SkipInstaller)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-Set-Location $PSScriptRoot
+Set-Location (Split-Path $PSScriptRoot)
 
 function Invoke-Step([scriptblock]$Command) {
     & $Command
@@ -30,17 +30,18 @@ if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 New-Item -ItemType Directory -Force "$app\licenses" | Out-Null
 $zip = Get-Download 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip' '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3'
 Expand-Archive $zip "$app\python"
-# Paths are relative to the python folder: the app itself, then its packages.
-Set-Content "$app\python\python312._pth" "python312.zip`n.`n..`n..\packages" -Encoding ascii
+# Paths are relative to the python folder: the server code, then its packages.
+Set-Content "$app\python\python312._pth" "python312.zip`n.`n..\server`n..\packages" -Encoding ascii
 Invoke-Step { py -3.12 -m pip install --quiet --disable-pip-version-check --no-compile --target "$app\packages" -r requirements.txt }
 if (Test-Path "$app\packages\bin") { Remove-Item "$app\packages\bin" -Recurse }
 
-Get-ChildItem *.py | Where-Object { $_.Name -notmatch '^test|^build_' } | Copy-Item -Destination $app
+New-Item -ItemType Directory "$app\server" | Out-Null
+Get-ChildItem server\*.py -Exclude build_reference.py | Copy-Item -Destination "$app\server"
 Copy-Item assets, dist $app -Recurse
 Copy-Item engine $app -Recurse
 Remove-Item "$app\engine\stockfish\wiki" -Recurse -ErrorAction SilentlyContinue
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, README.md $app
-Copy-Item public\pieces\LICENSE.txt "$app\licenses\chessnut-pieces.txt"
+Copy-Item ui\public\pieces\LICENSE.txt "$app\licenses\chessnut-pieces.txt"
 foreach ($name in 'react', 'react-dom', 'scheduler', 'chess.js', 'lucide-react', '@fontsource-variable/inter', '@fontsource-variable/manrope') {
     Copy-Item "node_modules\$name\LICENSE" "$app\licenses\$($name -replace '[@/]', '_').txt"
 }
@@ -48,5 +49,5 @@ foreach ($name in 'react', 'react-dom', 'scheduler', 'chess.js', 'lucide-react',
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Install Inno Setup 6: winget install JRSoftware.InnoSetup' }
-Invoke-Step { & $iscc /Qp "/DAppVersion=$version" installer.iss }
+Invoke-Step { & $iscc /Qp "/DAppVersion=$version" installer\tempo.iss }
 Get-FileHash "build\Tempo-Setup-$version.exe"

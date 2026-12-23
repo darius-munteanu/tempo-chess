@@ -1,6 +1,7 @@
 """Import first in every test. Points Tempo at a throwaway profile with an invented player."""
-import atexit, json, os, shutil, tempfile
+import atexit, json, os, shutil, sys, tempfile
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'server'))
 USER='exampleplayer'
 folder=tempfile.mkdtemp(prefix='tempo-test-')
 atexit.register(shutil.rmtree,folder,True)

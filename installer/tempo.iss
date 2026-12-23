@@ -3,6 +3,7 @@
   #define AppVersion "0.0.0"
 #endif
 [Setup]
+SourceDir=..
 AppId={{7C0B5B0E-3E0B-4C1C-9B0D-5C1F6E2B7A41}
 AppName=Tempo Chess
 AppVersion={#AppVersion}
@@ -30,34 +31,44 @@ Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Type: filesandordirs; Name: "{app}\packages"
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\dist"
+Type: filesandordirs; Name: "{app}\server"
+; Versions before 1.2 kept the code in the main folder.
+Type: files; Name: "{app}\*.py"
+Type: filesandordirs; Name: "{app}\__pycache__"
 
 [Files]
 Source: "build\app\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
 ; AppUserModelID must match APP_ID in window.py.
-Name: "{autoprograms}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"
-Name: "{autodesktop}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"; Tasks: desktopicon
+Name: "{autoprograms}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"
+Name: "{autodesktop}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server.py"" --app"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Tempo Chess}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Tempo Chess}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\stop.py"""; RunOnceId: "StopServer"; Flags: waituntilterminated
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\stop.py"""; RunOnceId: "StopServer"; Flags: waituntilterminated
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\__pycache__"
+Type: filesandordirs; Name: "{app}\server"
 Type: filesandordirs; Name: "{app}\packages"
 Type: filesandordirs; Name: "{app}\python"
 
 [Code]
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+procedure StopServer(Script: String);
 var
   Code: Integer;
 begin
+  if FileExists(Script) then
+    Exec(ExpandConstant('{app}\python\pythonw.exe'), '"' + Script + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
   { An upgrade cannot replace files while the old server is running. }
-  if FileExists(ExpandConstant('{app}\stop.py')) then
-    Exec(ExpandConstant('{app}\python\pythonw.exe'), '"' + ExpandConstant('{app}\stop.py') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  StopServer(ExpandConstant('{app}\server\stop.py'));
+  StopServer(ExpandConstant('{app}\stop.py'));
   Result := '';
 end;
 

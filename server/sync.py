@@ -3,7 +3,7 @@ import datetime, json, os, re, time
 from pathlib import Path
 import requests
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 # Personal data lives outside the program folder, so upgrades never touch it.
 DATA = Path(os.environ.get('TEMPO_DATA') or Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'TempoChess')
 CONFIG = DATA / 'config.json'

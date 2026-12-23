@@ -2,7 +2,7 @@ import {PreviewScope} from './preview'
 import {Latest} from './familiar'
 import React,{useEffect,useState,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {RefreshCw,ChevronDown,ChevronRight,Upload,Search,ArrowRight,Clock,FileUp,RotateCcw} from 'lucide-react'
+import {RefreshCw,ChevronDown,ChevronRight,Upload,Search,ArrowRight,Clock,FileUp,RotateCcw,Sparkles} from 'lucide-react'
 import {api,useData,Avatar,me,FilterKind,pct,Loading,fmtDate,Dot,opp,sideName,Modal,Seg,result,tc} from './ui'
 import {Review} from './review'
 import {Setup,CoachSetup} from './setup'
@@ -145,7 +145,7 @@ function App(){
    }catch(e){toast(e.message)}
  }
  const timer=useRef(),poll=useRef()
- const [off,offline]=useState(false)
+ const [off,offline]=useState(false),[startingCoach,startCoach]=useState(false)
  const toast=m=>{clearTimeout(timer.current);say(m);timer.current=setTimeout(()=>say(''),4200)}
  const update=()=>api('status').then(set).catch(()=>toast('Tempo is offline. Restart the local server.'))
  useEffect(()=>{
@@ -244,6 +244,14 @@ function App(){
  if(!status||!start)return <Loading text={message||'Starting Tempo…'}/>
  me.name=status.user
  const account=status.user||'Guest'
+ const coachSetup=status.coachSetup
+ // Hide the button as soon as it is pressed. It returns only if the download stops early.
+ const offerCoach=!coachSetup.installed&&!coachSetup.step&&!startingCoach
+ async function installCoach(){
+   startCoach(true)
+   try{await api('coach/install',{});await update();toast('Downloading the AI coach. You can keep using Tempo.')}
+   catch(e){toast(e.message)}finally{startCoach(false)}
+ }
  const props={go,status,open,train,toast,update,sync,watch,getGame,exploreGame}
  const ready=data.find(g=>g.id===(status.ready||arrival))
  const dismissGame=()=>status.ready?watch({cancel:true}):announce(null)
@@ -252,7 +260,8 @@ function App(){
  <header><div className="nav"><button className="brand" onClick={()=>go('review')}><img src="/tempo.svg" alt=""/>Tempo</button>
  <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,I,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>go(k)}><I size={18} strokeWidth={1.9}/>{name}</button>)}</nav>
  <div className="profile"><button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={17}/><kbd>Ctrl K</kbd></button>
- <button className="engine-status" onClick={()=>modal(true)}><i className={work?'working':''}/>{status.sync?'Syncing':status.watch?'Waiting for game':status.analysis?'Reviewing':'Stockfish 19'}</button>
+ <button className="engine-status" onClick={()=>modal(true)}><i className={work||coachSetup.step?'working':''}/>{status.sync?'Syncing':status.watch?'Waiting for game':coachSetup.step?'AI coach '+Math.floor(100*coachSetup.done/coachSetup.total)+'%':status.analysis?'Reviewing':'Stockfish 19'}</button>
+ {offerCoach&&<button className="coach-install" title="A 2.5 GB download that runs on this computer" onClick={installCoach}><Sparkles size={15}/><span>{coachSetup.partial?'Resume AI coach':'Install AI coach'}</span></button>}
  <button className="profile-btn" title="Local settings" aria-label="Local settings" onClick={()=>modal(true)}><Avatar name={account}/><ChevronDown size={14}/></button></div>
  </div></header>
  {ready&&!(page==='review'&&start.gid===ready.id)&&<aside className="ready-game" role="status"><button onClick={()=>{dismissGame();open(ready.id)}}>Review game vs {ready[opp(ready.side)]}<ArrowRight size={17}/></button><button aria-label="Dismiss game notice" onClick={dismissGame}>×</button></aside>}

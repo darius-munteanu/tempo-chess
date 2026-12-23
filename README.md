@@ -28,7 +28,7 @@ New games are added automatically while Tempo is running. You can also import PG
 
 Every game review has an **AI coach** tab where you can talk through your moves. Ask why a move was bad, or what would have happened if you'd played something else.
 
-It works straight away using Stockfish's notes. For better answers, click your initials in the top right and choose **Install AI coach**. This is a 2.5 GB download that runs on your PC.
+It works straight away using Stockfish's notes. For better answers, click **Install AI coach** in the top right. This is a 2.5 GB download that runs on your PC.
 
 ## Privacy
 
@@ -43,14 +43,22 @@ You need Node.js, Python 3.12 and, for the installer, [Inno Setup 6](https://jrs
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-.\build.ps1 -SkipInstaller                       # downloads Stockfish and builds the interface
-.venv\Scripts\python -m unittest discover        # tests use a throwaway profile
-.venv\Scripts\python server.py --app
+.\installer\build.ps1 -SkipInstaller             # downloads Stockfish and builds the interface
+.venv\Scripts\python -m unittest discover -s tests   # tests use a throwaway profile
+.venv\Scripts\python server\server.py --app
 
-.\build.ps1                                      # writes build\Tempo-Setup-<version>.exe
+.\installer\build.ps1                            # writes build\Tempo-Setup-<version>.exe
 ```
 
-Set `TEMPO_DATA` to use a different data folder. `build_reference.py` regenerates the opening samples in `assets`.
+| Folder | Contents |
+| --- | --- |
+| `server` | Python server, game sync and analysis |
+| `ui` | React interface |
+| `assets` | Opening and puzzle data |
+| `installer` | Build script and Windows installer |
+| `tests` | Server tests |
+
+Set `TEMPO_DATA` to use a different data folder. `server/build_reference.py` regenerates the opening samples in `assets`.
 
 ## Licence
 

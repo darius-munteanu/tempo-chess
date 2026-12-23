@@ -25,7 +25,7 @@ def init():
         create table if not exists attempts(t real, k text, gid text, ply int, ok int, answer text);
         """)
 def start(threads=1):
-    if EXE is None:raise RuntimeError('Stockfish is missing. Reinstall Tempo, or run build.ps1 if you are working from source.')
+    if EXE is None:raise RuntimeError('Stockfish is missing. Reinstall Tempo, or run installer/build.ps1 if you are working from source.')
     sf=chess.engine.SimpleEngine.popen_uci(str(EXE),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     sf.configure({'Threads':threads,'Hash':96 if threads==1 else 256})
     return sf

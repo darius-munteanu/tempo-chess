@@ -7,7 +7,7 @@ import library, engine, study, training, coach, coach_setup, sync, chess, setups
 from library import ROOT, DATA,key,USER
 
 PORT=8771
-VERSION='1.1.0'
+VERSION='1.2.0'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -397,7 +397,7 @@ def setup(data:dict):
         if not found:raise HTTPException(404,'Chess.com has no player with that username.')
         name=found
     sync.save_user(name)
-    subprocess.Popen([sys.executable,str(ROOT/'server.py'),'--replace'],cwd=ROOT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    subprocess.Popen([sys.executable,str(ROOT/'server'/'server.py'),'--replace'],cwd=ROOT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     shutdown()
     return name.lower()
 @app.post('/api/coach/{action}')
