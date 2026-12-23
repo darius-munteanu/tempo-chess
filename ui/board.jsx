@@ -1,4 +1,5 @@
-import React,{useState,useEffect,useMemo,useRef} from 'react'
+import React,{useState,useEffect,useId,useMemo,useRef} from 'react'
+import {useShownPosition} from './talk'
 import {useBoardPreview} from './preview'
 import {Chess} from 'chess.js'
 import {ChevronLeft,ChevronRight,ChevronsLeft,ChevronsRight,FlipVertical2,Bookmark,Copy,Clock3,Play,Pause,RotateCcw,Check,Flag,ChevronFirst,ChevronLast} from 'lucide-react'
@@ -6,11 +7,17 @@ import {cp,clock,Avatar,chance,Badge,opp,Dot,gradeStyle} from './ui'
 const symbols='abcdefgh'
 const pieceNames={p:'pawn',b:'bishop',n:'knight',r:'rook',q:'queen',k:'king'}
 export function Board(props){
- const preview=useBoardPreview()
+ const ctx=useBoardPreview(),preview=ctx?.current,id=useId()
+ useShownPosition(id,props.fen,props.flip,props.quiz,props.mini)
  if(!preview||props.mini)return <Position {...props}/>
- return <Position fen={preview.fen} last={preview.last} diagram={preview.diagram} flip={props.flip} showCoords={props.showCoords}/>
+ // A pinned preview can be continued on the board once exploring is allowed.
+ const branch=props.explore&&ctx.pin?u=>{
+   props.explore(u,{root:preview.root,moves:preview.frames.slice(0,preview.n).map(f=>f.lan)})
+   ctx.close()
+ }:null
+ return <Position explore={branch} onMove={branch} fen={preview.fen} last={preview.last} diagram={preview.diagram} flip={props.flip} showCoords={props.showCoords}/>
 }
-function Position({fen,flip=false,last,grade,arrow,hint,onMove,mini=false,showCoords=true,diagram}){
+function Position({fen,flip=false,last,grade,arrow,hint,onMove,mini=false,showCoords=true,diagram,explore}){
  const b=useMemo(()=>new Chess(fen),[fen])
  const [selected,pick]=useState(null),[drag,setDrag]=useState(null),[promo,setPromo]=useState(null)
  const root=useRef(), start=useRef()
@@ -77,7 +84,7 @@ function Position({fen,flip=false,last,grade,arrow,hint,onMove,mini=false,showCo
    let length=Math.hypot(u-x,v-y)
    arrowSvg=<svg viewBox="0 0 800 800" className="arrow"><g transform={'translate('+x+' '+y+') rotate('+Math.atan2(v-y,u-x)*180/Math.PI+')'}><path fill="#5ede99" stroke="#126647" strokeWidth="2" opacity=".89" d={'M 0 -10 H '+(length-40)+' v -15 L '+(length-3)+' 0 L '+(length-40)+' 25 v -15 H 0 Z'}/></g></svg>
  }
- return <div className={'board'+(mini?' mini':'')+(onMove?' interactive':'')} role={keyboard?'group':undefined} aria-label={keyboard?((b.turn()==='w'?'White':'Black')+' to move. Use arrow keys to move between squares and Enter to pick a piece or play a move.'):undefined} ref={root} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{start.current=null;setDrag(null)}}>
+ return <div className={'board'+(mini?' mini':'')+(onMove?' interactive':'')} role={keyboard?'group':undefined} aria-label={keyboard?((b.turn()==='w'?'White':'Black')+' to move. Use arrow keys to move between squares and Enter to pick a piece or play a move.'):undefined} data-explore={explore?'':undefined} ref={root} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{start.current=null;setDrag(null)}}>
  {squares.map((sq,j)=>{
   const p=b.get(sq),dest=last?.slice(2,4)===sq
   const cls=[(j%8+Math.floor(j/8))%2?'dark':'light',last?.slice(0,2)===sq||dest?'last':'',sq===selected||sq===hint?'pick':'',valid.some(m=>m.to===sq)?p?'take':'legal':'',p?.type==='k'&&p.color===b.turn()&&b.inCheck()?'checked':''].join(' ')

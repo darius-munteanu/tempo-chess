@@ -37,7 +37,9 @@ if (Test-Path "$app\packages\bin") { Remove-Item "$app\packages\bin" -Recurse }
 
 New-Item -ItemType Directory "$app\server" | Out-Null
 Get-ChildItem server\*.py -Exclude build_reference.py | Copy-Item -Destination "$app\server"
-Copy-Item assets, dist $app -Recurse
+Copy-Item assets, dist, extension $app -Recurse
+# Edge writes this when it loads the extension from source.
+Remove-Item "$app\extension\_metadata" -Recurse -ErrorAction SilentlyContinue
 Copy-Item engine $app -Recurse
 Remove-Item "$app\engine\stockfish\wiki" -Recurse -ErrorAction SilentlyContinue
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, README.md $app

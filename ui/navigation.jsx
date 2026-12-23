@@ -1,8 +1,9 @@
 import React,{useState,useRef,useEffect} from 'react'
-import {ChartSpline,ScanSearch,ListChecks,Library,Target,History,Search,ArrowRight,CornerDownLeft,Crosshair} from 'lucide-react'
+import {ChartSpline,ScanSearch,ListChecks,Library,Target,History,Search,ArrowRight,CornerDownLeft,Crosshair,Swords} from 'lucide-react'
 import {Modal,Dot,opp,fmtDate,result} from './ui'
 
 export const pages=[
+ ['play',Swords,'Play','Play on Chess.com and review the game here'],
  ['review',ChartSpline,'Game review','Go through the game move by move'],
  ['deep',ScanSearch,'My patterns','Deep review of repeated positions and patterns'],
  ['mistakes',ListChecks,'Mistakes','Retry errors from your games'],

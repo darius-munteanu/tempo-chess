@@ -1,0 +1,81 @@
+{
+ "manifest_version": 3,
+ "name": "Tempo Chess for Chess.com",
+ "version": "1.0",
+ "description": "Adds an Analyse in Tempo button to your finished Chess.com games, and hides adverts in the Tempo window.",
+ "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvSvTvyy1fALthMh/iUU1/GfZYOjPf19Q9kv4ERjRe+r0ZL/e/aZdeckPyQAR+m9rP4aFkF7pcFkkbybEnE5LItmWTDiPdNuNrSJ/UhFC1hEpXAAtyhIcoP8XOjDdmIKApbUt0Z1wmLOWBD/cGS+sVVLHluJdZVfsMEql2ryhyDv8GUCu00FOy4oYbsGn/W8vvjENJYG2MSCvrE6W43roF3YNXRBSBRTgVY6323FyzKrDjst6wsZ8YkaO1/rTmk1HbnB3tDXjx4CtdVNqwcIXLnr9Z/8Z+nnr4AVxC+WL1+1MDBKnPp67VQnMAXTGCBYIbtt5JKm3YY1lFAQgZckCxQIDAQAB",
+ "icons": {
+  "128": "icon.png"
+ },
+ "background": {
+  "service_worker": "background.js"
+ },
+ "host_permissions": [
+  "http://127.0.0.1:8771/*",
+  "https://www.chess.com/*"
+ ],
+ "content_scripts": [
+  {
+   "matches": [
+    "https://www.chess.com/*"
+   ],
+   "js": [
+    "title.js",
+    "links.js",
+    "ads.js"
+   ],
+   "run_at": "document_start"
+  },
+  {
+   "matches": [
+    "https://www.chess.com/*"
+   ],
+   "js": [
+    "open.js"
+   ],
+   "run_at": "document_start",
+   "world": "MAIN"
+  },
+  {
+   "matches": [
+    "https://www.chess.com/*"
+   ],
+   "js": [
+    "chess.js"
+   ],
+   "run_at": "document_idle"
+  },
+  {
+   "matches": [
+    "http://127.0.0.1:8771/*"
+   ],
+   "js": [
+    "tempo.js"
+   ],
+   "run_at": "document_start"
+  }
+ ],
+ "permissions": [
+  "scripting",
+  "declarativeNetRequest"
+ ],
+ "web_accessible_resources": [
+  {
+   "resources": [
+    "icon.svg"
+   ],
+   "matches": [
+    "https://www.chess.com/*"
+   ]
+  }
+ ],
+ "declarative_net_request": {
+  "rule_resources": [
+   {
+    "id": "ads",
+    "enabled": true,
+    "path": "ads.json"
+   }
+  ]
+ }
+}

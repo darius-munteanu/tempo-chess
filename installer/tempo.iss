@@ -32,6 +32,7 @@ Type: filesandordirs; Name: "{app}\packages"
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\dist"
 Type: filesandordirs; Name: "{app}\server"
+Type: filesandordirs; Name: "{app}\extension"
 ; Versions before 1.2 kept the code in the main folder.
 Type: files; Name: "{app}\*.py"
 Type: filesandordirs; Name: "{app}\__pycache__"
@@ -41,8 +42,8 @@ Source: "build\app\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
 ; AppUserModelID must match APP_ID in window.py.
-Name: "{autoprograms}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"
-Name: "{autodesktop}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"; Tasks: desktopicon
+Name: "{autoprograms}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "MSEdge.127.0.0.1_/.browser.Default"
+Name: "{autodesktop}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "MSEdge.127.0.0.1_/.browser.Default"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Tempo Chess}"; Flags: nowait postinstall skipifsilent
@@ -52,6 +53,7 @@ Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\stop.py"""; Ru
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\server"
+Type: filesandordirs; Name: "{app}\extension"
 Type: filesandordirs; Name: "{app}\packages"
 Type: filesandordirs; Name: "{app}\python"
 
@@ -75,6 +77,6 @@ end;
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
   if (Step = usPostUninstall) and DirExists(ExpandConstant('{localappdata}\TempoChess')) then
-    if SuppressibleMsgBox('Also delete your downloaded games, training history and AI coach?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+    if SuppressibleMsgBox('Also delete your downloaded games, training history, AI coach and Chess.com sign-in?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
       DelTree(ExpandConstant('{localappdata}\TempoChess'), True, True, True);
 end;

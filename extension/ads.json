@@ -1,0 +1,59 @@
+[
+ {
+  "id": 1,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "requestDomains": [
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googletagservices.com",
+    "googleadservices.com",
+    "adnxs.com",
+    "amazon-adsystem.com",
+    "rubiconproject.com",
+    "pubmatic.com",
+    "criteo.com",
+    "criteo.net",
+    "openx.net",
+    "casalemedia.com",
+    "3lift.com",
+    "sharethrough.com",
+    "taboola.com",
+    "outbrain.com",
+    "smartadserver.com",
+    "adsrvr.org",
+    "media.net",
+    "indexww.com",
+    "33across.com",
+    "sovrn.com",
+    "lijit.com",
+    "teads.tv",
+    "yieldmo.com",
+    "gumgum.com",
+    "adform.net",
+    "bidswitch.net",
+    "pub.network",
+    "vntsm.com",
+    "vntsm.io",
+    "intergient.com"
+   ],
+   "initiatorDomains": [
+    "chess.com"
+   ],
+   "resourceTypes": [
+    "script",
+    "sub_frame",
+    "image",
+    "xmlhttprequest",
+    "ping",
+    "media",
+    "stylesheet",
+    "font",
+    "other"
+   ]
+  }
+ }
+]

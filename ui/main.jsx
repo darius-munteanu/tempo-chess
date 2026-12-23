@@ -6,6 +6,8 @@ import {RefreshCw,ChevronDown,ChevronRight,Upload,Search,ArrowRight,Clock,FileUp
 import {api,useData,Avatar,me,FilterKind,pct,Loading,fmtDate,Dot,opp,sideName,Modal,Seg,result,tc} from './ui'
 import {Review} from './review'
 import {Setup,CoachSetup} from './setup'
+import {CoachDock} from './talk'
+import {Play,chessUrl,hasButton} from './play'
 import {Deep} from './deep'
 import {Practice,Session} from './practice'
 import {Openings} from './openings'
@@ -54,6 +56,8 @@ function Games({status,open,update,toast,sync,data,watch,getGame}){
  <button className="secondary" onClick={()=>modal(true)}><Upload size={16}/>Import PGN</button>
  {status.user&&<button className="primary" disabled={!!checking} onClick={()=>sync(target)}><RefreshCw className={checking?'spin':''} size={16}/>{status.sync?'Checking…':missing?'Check game':'Sync games'}</button>}</div></div>
  <div className="sync-info" role="status"><Clock size={14}/><span>{!status.user?'No Chess.com account connected. Add one from your profile menu.':checking||<>Checked {status.last?stamp(status.last):'—'} · Auto-sync every {status.interval||30}s {latest&&<>· Latest game {fmtDate(latest.ts)} at {stamp(latest.ts)}</>}</>}</span>
+ {status.live==='on'&&<b className="live-on">Live · your next game appears seconds after it ends</b>}
+ {status.live==='paused'&&<span>Live pickup paused by Chess.com. Regular sync continues.</span>}
  {status.lag&&<b>Waiting for Chess.com to publish the game details.</b>}
  <a className="link gold" href="/?setup=#deep">Familiar setups <ArrowRight size={14}/></a></div>
  {status.analysis&&<p className="scan-progress">{status.analysis}</p>}
@@ -106,6 +110,7 @@ function Games({status,open,update,toast,sync,data,watch,getGame}){
  </main>
 }
 function App(){
+ const [chat,setChat]=useState({})
  const [status,set]=useState(null),[start,choose]=useState(null),[page,navigate]=useState(currentPage),[queue,begin]=useState(null),[message,say]=useState(''),[info,modal]=useState(false)
  const [entry,setEntry]=useState(history.state?.entry||null)
  const [finder,find]=useState(false),[route,remount]=useState(0)
@@ -258,7 +263,7 @@ function App(){
  const work=status.sync||status.analysis
  return <>
  <header><div className="nav"><button className="brand" onClick={()=>go('review')}><img src="/tempo.svg" alt=""/>Tempo</button>
- <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,I,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>go(k)}><I size={18} strokeWidth={1.9}/>{name}</button>)}</nav>
+ <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,I,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>k==='play'&&status.user&&(status.playing||hasButton())?location.assign(status.game_url||chessUrl):go(k)}><I size={18} strokeWidth={1.9}/>{name}</button>)}</nav>
  <div className="profile"><button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={17}/><kbd>Ctrl K</kbd></button>
  <button className="engine-status" onClick={()=>modal(true)}><i className={work||coachSetup.step?'working':''}/>{status.sync?'Syncing':status.watch?'Waiting for game':coachSetup.step?'AI coach '+Math.floor(100*coachSetup.done/coachSetup.total)+'%':status.analysis?'Reviewing':'Stockfish 19'}</button>
  {offerCoach&&<button className="coach-install" title="A 2.5 GB download that runs on this computer" onClick={installCoach}><Sparkles size={15}/><span>{coachSetup.partial?'Resume AI coach':'Install AI coach'}</span></button>}
@@ -268,11 +273,13 @@ function App(){
  {status.error&&<div className="warn">{status.error}</div>}
  <PreviewScope key={route}>
  {page==='review'&&start.gid&&<Review {...props} start={start} latest={latestGame}/>}
+ {page==='play'&&<Play {...{status,open,toast}} latest={latestGame}/>}
  {page==='deep'&&<Deep {...props}/>}
  {page==='mistakes'&&<Mistakes {...props}/>}
  {page==='openings'&&<Openings {...props} entry={entry}/>}
  {(page==='practice'||page==='patterns')&&(queue?<Session queue={queue} done={endSession} fromLab={fromLab} returnToGame={history.state?.from==='review'?()=>go('review',{review:{...history.state.lastReview,guided:false}}):null} {...props}/>:<Practice {...props} go={go} patterns={page==='patterns'}/>)}
  {(page==='games'||(page==='review'&&!start.gid))&&<Games {...props} data={data}/>}
+ <CoachDock {...{status}} chat={chat} setChat={setChat}/>
  </PreviewScope>
  {finder&&<QuickFind data={data} close={()=>find(false)} {...{go,open,getGame}} archive={q=>go('games',{archive:{q}})}/>}
  {info&&<Modal title="Local workspace" close={()=>modal(false)}>
@@ -291,4 +298,15 @@ function App(){
  {message&&!(ready&&message.startsWith('Checking game '))&&<div className="toast" role="status">{message}</div>}
  </>
 }
-createRoot(document.getElementById('root')).render(<App/>)
+// The first time Tempo runs in its own window, pick up the progress saved elsewhere.
+async function moveIn(){
+ if(new URLSearchParams(location.search).get('window')!=='1')return
+ history.replaceState(null,'','/'+location.hash)
+ try{
+  if(localStorage.getItem('tempoMoved'))return
+  const saved=await api('handoff')
+  for(const [k,v] of Object.entries(saved))if(localStorage.getItem(k)===null)localStorage.setItem(k,v)
+  localStorage.setItem('tempoMoved','1')
+ }catch{}
+}
+moveIn().then(()=>createRoot(document.getElementById('root')).render(<App/>))

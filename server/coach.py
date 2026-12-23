@@ -50,6 +50,22 @@ def launch():
     _model.terminate()
     raise TimeoutError('Model loading timed out.')
 
+def write(messages,temperature=.3,tokens=260):
+    """Free text from the local model. Callers must check it against the board."""
+    global _used
+    with _lock:
+        if _model is None or _model.poll() is not None:launch()
+        try:
+            r=requests.post(base+'/v1/chat/completions',headers=headers,timeout=180,json=dict(messages=messages,temperature=temperature,max_tokens=tokens,repeat_penalty=1.05))
+            r.raise_for_status()
+            return r.json()['choices'][0]['message']['content'].strip()
+        finally:
+            _used=time.monotonic()
+            timer=threading.Timer(305,release)
+            timer.daemon=True
+            timer.start()
+
+
 def verify():
     """Answer one question during setup. This reports problems early and warms up the graphics card."""
     try:

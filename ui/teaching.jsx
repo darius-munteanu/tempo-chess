@@ -1,6 +1,6 @@
 import {AnalysisText} from './preview'
 import {caseStudy} from './strategy'
-import React,{useState,useEffect,useRef,useMemo} from 'react'
+import React,{useState,useMemo} from 'react'
 import {Chess} from 'chess.js'
 import {ChevronLeft,ChevronRight,RotateCcw,Lightbulb,BookOpen,ArrowRight,Plus,Eye,Check,X} from 'lucide-react'
 import {api,notation,sideName} from './ui'
@@ -193,22 +193,6 @@ export function MoveIdea({fen,u,reply,note,line}){
  return <div className="move-idea"><Lightbulb size={16}/><p><AnalysisText fen={fen} text={why} anchor={1} moves={[u,...(line||[reply])].filter(Boolean)}/></p></div>
 }
 
-export function useReplay(){
- const [frame,show]=useState(null)
- const [ghost,peek]=useState(null)
- function close(){show(null);peek(null)}
- useEffect(()=>{
-  if(!frame)return
-  const key=e=>{
-    if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return
-    if(e.key==='Escape')close()
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();frame.seek(frame.i+(e.key==='ArrowLeft'?-1:1))}
-  }
-  window.addEventListener('keydown',key)
-  return()=>window.removeEventListener('keydown',key)
- },[frame])
- return {frame,show,close,ghost,peek}
-}
 export function Walk({replay,fen,moves,label,notes={},extend=false,compact=false,initial=0}){
  const [extra,add]=useState([]),[busy,wait]=useState(false),[err,warn]=useState('')
  const key=label+fen+moves.join(',')
@@ -224,7 +208,7 @@ export function Walk({replay,fen,moves,label,notes={},extend=false,compact=false
    if(j<0||j>all.length)return
    replay.peek(null)
    const f=all[j-1]
-   replay.show({key,i:j,fen:f?.after||fen,last:f?.lan,seek:n=>select(n,all)})
+   replay.show({key,root:fen,moves:all.map(f=>f.lan),i:j,fen:f?.after||fen,last:f?.lan,seek:n=>select(n,all)})
  }
  async function more(){
    wait(true)

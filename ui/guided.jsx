@@ -59,7 +59,7 @@ export function Guided({g,analyse,train,practice,status}){
  return <main className="studio drill review-start">
  <div className="board-wrap">
  <div className="player line"><h3><Dot side={side}/> {sideName(side)} to play</h3><span>{showDaily?'Today’s training':m?'Move '+(1+Math.floor(m.i/2)):''}</span></div>
- <Board fen={fen} flip={side==='b'} onMove={ready&&(showDaily||m)?play:null}/>
+ <Board quiz={!!(showDaily||m)} fen={fen} flip={side==='b'} onMove={ready&&(showDaily||m)?play:null}/>
  <div className="player line"><span>{showDaily?'From your games':'vs '+g[opp(g.side)]}</span><span>{!showDaily&&fmtDate(g.ts)}</span></div>
  </div>
  <section className="card drill-panel guide-panel">

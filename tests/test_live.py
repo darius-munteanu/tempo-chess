@@ -1,0 +1,232 @@
+"""Live pickup, playing in Tempo, position chat and Lichess study search. No network traffic."""
+import testenv
+import json, tempfile, unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from fastapi import HTTPException
+import library, lichess_link, live, server, sync
+
+def page(**game):
+    base=dict(id=42,uuid='u-42',type='chess',isLiveGame=True,isFinished=True,isRated=True,endTime=1798029330,
+        moveList='mC0Kgv5Q',moveTimestamps='5999,5983,5998,5965',
+        pgnHeaders=dict(White='ExamplePlayer',Black='someone',Result='1-0',TimeControl='600',WhiteElo=900,BlackElo=898,Termination='ExamplePlayer won by resignation'))
+    base.update(game)
+    return dict(game=base)
+
+class Live(unittest.TestCase):
+    def test_record_reads_like_an_archive_game(self):
+        row=live.record(page())
+        g=library.decode(row)
+        self.assertEqual([m['san'] for m in g['moves']],['e4','e5','Nf3','Nc6'])
+        self.assertEqual([m['clock'] for m in g['moves']],[599.9,598.3,599.8,596.5])
+        self.assertEqual((g['id'],g['side'],g['result'],g['kind'],g['wr'],g['tc']),('42','w','1-0','rapid',900,'600'))
+
+    def test_promotion(self):
+        # a7a8=Q, and d2xc1=N by Black
+        self.assertEqual([m.uci() for m in live.decode_moves('W~l(')],['a7a8q','d2c1n'])
+
+    def test_unfinished_and_unsuitable_games_are_refused(self):
+        self.assertIsNone(live.record(page(isFinished=False)))
+        self.assertIsNone(live.record(page(type='crazyhouse')))
+        other=page();other['game']['pgnHeaders'].update(White='a',Black='b')
+        self.assertIsNone(live.record(other))
+        star=page();star['game']['pgnHeaders']['Result']='*'
+        self.assertIsNone(live.record(star))
+
+    def source(self,replies):
+        p=live.Pickup();p.calls=[]
+        def get(url,**params):
+            p.calls.append(url)
+            if url.startswith(live.PRESENCE):return dict(onlineStatus='onlive')
+            if url==live.ARCHIVE:return dict(data=[dict(id=42,isLive=True),dict(id=7,isLive=True)])
+            return replies.pop(0)
+        p.get=get
+        return p
+
+    def test_waits_for_the_end_then_returns_once(self):
+        p=self.source([page(isFinished=False),page()])
+        self.assertEqual(p.check({'7'}),[])
+        self.assertTrue(p.online)
+        self.assertEqual([r['url'][-2:] for r in p.check({'7'})],['42'])
+        self.assertEqual(p.check({'7','42'}),[])
+        self.assertEqual(sum(u.startswith(live.PRESENCE) for u in p.calls),1)
+
+    def test_variant_is_only_fetched_once(self):
+        p=self.source([page(type='crazyhouse')])
+        self.assertEqual(p.check({'7'}),[]);self.assertEqual(p.check({'7'}),[])
+
+    def test_block_page_is_a_refusal(self):
+        for r in (Mock(status_code=403),Mock(status_code=200,json=Mock(side_effect=ValueError()))):
+            p=live.Pickup();p.http=Mock();p.http.get.return_value=r
+            with self.assertRaises(live.Refused):p.check(set())
+
+    def test_store_never_replaces_the_official_record(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.object(sync,'HISTORY',Path(tmp)):
+            row=live.record(page())
+            self.assertEqual(live.store([row]),1)
+            self.assertEqual(live.store([row]),0)
+            path=Path(tmp)/'2026-12.json'
+            official=dict(row,accuracies=dict(white=90))
+            # The regular sync upgrades the live record in place.
+            self.assertEqual(sync.merge(path,json.loads(path.read_text()),[official]),(0,True))
+            self.assertEqual(live.store([row]),0)
+            self.assertIn('accuracies',json.loads(path.read_text())[0])
+
+    def test_refusal_pauses_the_loop(self):
+        waits=[]
+        stop=SimpleNamespace(is_set=lambda:len(waits)>2,wait=waits.append)
+        with patch.multiple(server,stop=stop,status={},pick_up=Mock(side_effect=live.Refused(403))):
+            server.live_loop()
+            self.assertEqual(server.status['live'],'paused')
+        self.assertEqual(waits,[60,120,180])
+
+class Unpublished(unittest.TestCase):
+    def test_a_missing_page_is_not_a_refusal(self):
+        p=live.Pickup()
+        reply=Mock(status_code=404);p.http=Mock(get=Mock(return_value=reply))
+        self.assertEqual(p.check(set(),True,'190000000002'),[])
+        self.assertEqual(p.unfinished,'190000000002')
+        reply.status_code=429
+        with self.assertRaises(live.Refused):p.check(set(),True,'190000000002')
+    def test_a_wrong_address_is_dropped(self):
+        p=live.Pickup();p.http=Mock(get=Mock(return_value=Mock(status_code=404)))
+        with patch.object(live.time,'monotonic',Mock(side_effect=[0,0])):p.check(set(),True,'1900')
+        with patch.object(live.time,'monotonic',Mock(return_value=4000)):p.check(set(),True,'1900')
+        self.assertIn('1900',p.ignored)
+
+class InProgress(unittest.TestCase):
+    def setUp(self):
+        self.clock=1000.0
+        for p in (patch.object(server.time,'monotonic',lambda:self.clock),patch.dict(server.playing,dict(gid='',path='',seen=-1e9,checked=-1e9,mine=False)),
+                  patch.object(server,'games',{}),patch.object(server,'watch',None)):
+            p.start();self.addCleanup(p.stop)
+    def test_leaving_the_tab_keeps_the_coach_locked(self):
+        source=SimpleNamespace(unfinished='99999',check=Mock(return_value=[]))
+        server.play(dict(gid='99999',path='/game/99999'))
+        server.pick_up(source)
+        self.assertEqual(server.state()['game_url'],'https://www.chess.com/game/99999')
+        self.clock+=300  # Well after the last report from the tab.
+        server.pick_up(source)
+        self.assertEqual(source.check.call_args.args[2],'99999')
+        server.play(dict(gid='',path='/home'))
+        self.assertTrue(server.game_on())
+        with self.assertRaises(HTTPException) as e:server.talk(dict(fen='x',question='help'))
+        self.assertEqual(e.exception.status_code,423)
+        source.unfinished=''
+        server.pick_up(source)
+        self.assertFalse(server.game_on())
+        self.assertEqual(server.state()['game_url'],'')
+    def test_address_is_checked(self):
+        server.play(dict(gid='99999',path='//evil.example/game/99999'))
+        self.assertEqual(server.playing['path'],'/game/live/99999')
+
+class OwnWindow(unittest.TestCase):
+    def test_edge_gets_the_button_and_a_separate_profile(self):
+        args=server.window.arguments('http://127.0.0.1:8771')
+        self.assertIn('--load-extension='+str(server.window.EXTENSION),args)
+        self.assertTrue(any(a.startswith('--user-data-dir=') and str(server.DATA) in a for a in args))
+        self.assertTrue((server.window.EXTENSION/'manifest.json').exists())
+    def test_an_older_copy_is_replaced_and_a_loading_page_shown(self):
+        import boot,http.server,threading,urllib.request,urllib.error
+        asked=[]
+        class Old(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                asked.append((self.command,self.path,self.headers['X-Tempo']))
+                body={'/api/ping':b'"tempo"','/api/status':b'{"build":"old"}'}.get(self.path,b'true')
+                self.send_response(200);self.end_headers();self.wfile.write(body)
+                if self.path=='/api/stop':threading.Thread(target=lambda:(old.shutdown(),old.server_close())).start()
+            do_GET=do_POST=answer
+            def log_message(self,*a):pass
+        old=http.server.HTTPServer(('127.0.0.1',0),Old)
+        threading.Thread(target=old.serve_forever,daemon=True).start()
+        with patch.object(boot,'PORT',old.server_port):
+            sock,splash,opener=boot.begin([])
+            try:
+                self.assertIn(('POST','/api/stop','local'),asked)
+                self.assertIsNone(opener)
+                url='http://127.0.0.1:'+str(old.server_port)
+                self.assertIn(b'Setting up the board',urllib.request.urlopen(url+'/?window=1').read())
+                with self.assertRaises(urllib.error.HTTPError) as e:urllib.request.urlopen(url+'/api/ping')
+                self.assertEqual(e.exception.code,503)
+                with self.assertRaises(SystemExit):boot.begin([])  # A second click while starting.
+            finally:splash.stop();sock.close()
+    def test_only_tempo_settings_move_and_only_once(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d, patch.object(server,'HANDOFF',Path(d)/'h.json'):
+            self.assertEqual(server.handed_over(),{})
+            server.hand_over({'data':{'tempoSeen':'1','run:a':'2','drillEval':'1','secret':'x','tempoBad':5}})
+            server.hand_over({'data':{'tempoSeen':'later'}})
+            self.assertEqual(server.handed_over(),{'tempoSeen':'1','run:a':'2','drillEval':'1'})
+
+class OpenPosition(unittest.TestCase):
+    def test_breaks_are_real_pawn_breaks(self):
+        import chess,chat
+        b=chess.Board('rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3')
+        names=[text.split()[0] for _,text in chat.breaks(b,chess.BLACK)[1]]
+        self.assertIn('c5',names);self.assertIn('f6',names);self.assertNotIn('a6',names)
+        self.assertIn('c4',[text.split()[0] for _,text in chat.breaks(b,chess.WHITE)[1]])
+        self.assertFalse(chat.sound('The best move for you is to play e3.',{'d5'},set()))
+        self.assertTrue(chat.sound('Black can play 3...c5 here.',{'c5'},set()))
+        rook=chess.Board('r4rk1/pp3ppp/2n5/8/8/2N5/PP3PPP/R4RK1 w - - 0 1')
+        self.assertIn('open d-file',chat.why(rook,rook.parse_san('Rad1')))
+        self.assertTrue(chat.OPENS.search('How do I open this position?'))
+        self.assertFalse(chat.OPENS.search('Is the open file good?'))
+
+class ClosingTheWindow(unittest.TestCase):
+    def run_loop(self,states):
+        states=iter(states);stopped=Mock()
+        waits=Mock(side_effect=lambda _:stopped.called or waits.call_count>40)
+        with patch.object(server,'stop',SimpleNamespace(wait=waits)),patch.object(server,'shutdown',stopped),patch.object(server,'hold',[0.0]),patch.object(server.window,'is_open',lambda:next(states,False)):
+            server.window_loop()
+        return stopped.called
+    def test_server_stops_after_the_window_closes(self):
+        self.assertTrue(self.run_loop([False,True,True]))
+    def test_server_stays_without_a_window(self):
+        self.assertFalse(self.run_loop([False]*50))
+    def test_a_quick_reopen_keeps_it(self):
+        self.assertFalse(self.run_loop([True,False,False]+[True]*50))
+
+class Search(unittest.TestCase):
+    def test_needs_login(self):
+        with patch.dict(lichess_link.session,{},clear=True),patch.object(lichess_link,'call') as call:
+            with self.assertRaises(HTTPException) as e:lichess_link.search_studies('modern')
+            self.assertEqual(e.exception.status_code,401)
+            call.assert_not_called()
+    def test_results(self):
+        found=[dict(id='abcdefgh',name='Modern',likes=5,owner=dict(name='x'),updatedAt=2000,visibility='public'),dict(id='hidden00',name='h',visibility='private')]
+        reply=SimpleNamespace(status_code=200,json=lambda:dict(paginator=dict(currentPageResults=found)))
+        with patch.dict(lichess_link.session,dict(access='t'),clear=True),patch.object(lichess_link,'call',return_value=reply):
+            self.assertEqual(lichess_link.search_studies(' modern  '),[dict(id='abcdefgh',name='Modern',likes=5,owner='x',updated=2)])
+
+    def test_matching_titles_come_first(self):
+        found=[dict(id=n,name=n) for n in ('Caro-Kann','The Modern Defence','Modern Defense')]
+        reply=SimpleNamespace(status_code=200,json=lambda:dict(paginator=dict(currentPageResults=found)))
+        with patch.dict(lichess_link.session,dict(access='t'),clear=True),patch.object(lichess_link,'call',return_value=reply):
+            names=[s['name'] for s in lichess_link.search_studies('modern defense')]
+        self.assertEqual(names,['The Modern Defence','Modern Defense','Caro-Kann'])
+
+class Public(unittest.TestCase):
+    def test_extension_matches_the_server(self):
+        import base64,hashlib
+        m=json.loads((server.window.EXTENSION/'manifest.json').read_text('utf8'))
+        digest=hashlib.sha256(base64.b64decode(m['key'])).hexdigest()[:32]
+        self.assertEqual(server.EXTENSION,'chrome-extension://'+''.join(chr(97+int(c,16)) for c in digest))
+        for f in server.window.EXTENSION.glob('*.js*'):
+            for port in __import__('re').findall(r'127\.0\.0\.1:(\d+)',f.read_text('utf8')):self.assertEqual(int(port),server.PORT,f.name)
+    def test_shortcuts_share_the_window_icon(self):
+        iss=(server.ROOT/'installer'/'tempo.iss').read_text('utf8')
+        self.assertEqual(iss.count('AppUserModelID: "'+server.window.APP_ID+'"'),2)
+    def test_chat_answers_without_a_model(self):
+        with patch.object(server.chat,'gather',return_value=(__import__('chess').Board(),['One.','Two.'],[])):
+            r=server.chat.answer(server,__import__('chess').STARTING_FEN,'What now?')
+        self.assertEqual(r,dict(message='One. Two.',fallback=True))
+    def test_new_scores_are_reported(self):
+        with server.engine.connect() as db:pass
+        server.engine.init()
+        k='test w - -'
+        with server.engine.connect() as db:server.engine.save(db,[(k,dict(cp=1,budget=5))])
+        self.assertTrue(server.load_scores());self.assertFalse(server.load_scores())
+
+if __name__=='__main__':unittest.main()

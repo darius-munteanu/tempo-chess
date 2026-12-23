@@ -6,3 +6,4 @@ engine/
 build/
 data/
 *.log
+extension/_metadata/

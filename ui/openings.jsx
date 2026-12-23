@@ -1,9 +1,10 @@
 import {AnalysisText,InlineLine} from './preview'
 import React,{useEffect,useState,useMemo,useRef} from 'react'
 import {Chess} from 'chess.js'
-import {BookOpen,ArrowLeft,ArrowRight,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,ChevronsLeft,Check,Clock3,Download,FileUp,Flag,GraduationCap,History,Layers,Lightbulb,ListTree,Pin,RotateCcw,Shuffle,Sparkles,Swords,Target,TrendingUp,Upload,Wifi,Eye,RefreshCw,Plus,X,Library,ChartNoAxesCombined,ExternalLink,ShieldCheck,Link2,Play} from 'lucide-react'
+import {BookOpen,ArrowLeft,ArrowRight,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,ChevronsLeft,Check,Clock3,Download,FileUp,Flag,GraduationCap,History,Layers,Lightbulb,ListTree,Pin,RotateCcw,Shuffle,Sparkles,Search,Swords,Target,TrendingUp,Upload,Wifi,Eye,RefreshCw,Plus,X,Library,ChartNoAxesCombined,ExternalLink,ShieldCheck,Link2,Play} from 'lucide-react'
 import {Board} from './board'
-import {MoveIdea,Walk,useReplay,Plan,LastIdea,planKey} from './teaching'
+import {MoveIdea,Walk,Plan,LastIdea,planKey} from './teaching'
+import {CustomLine,useReplay} from './explore'
 import {IdeaStart,IdeaTest} from './ideas'
 import {Lines} from './lines'
 import {previewMove} from './notation'
@@ -92,7 +93,46 @@ function SaveLine({c,moves,close,toast,saved,collections}){
   <button className="primary" disabled={busy||!name.trim()} onClick={save}>{collections?'Save to My '+sideName(c.side)+' lines':'Save to Opening library'} <Check size={16}/></button>
  </Modal>
 }
-function ImportStudy({close,finish,toast}){
+async function connectLichess(toast,back=''){
+ try{
+  const {url}=await request('connect',{})
+  // Come back to the same dialog after signing in.
+  if(back)sessionStorage.setItem('lichessReturn',back)
+  location.assign(url)
+ }catch(e){toast(e.message)}
+}
+// Popular public studies for an opening. `side` comes from the dialog if it has a picker.
+function LichessSearch({data,finish,toast,side:fixed,box}){
+ const [q,write]=useState(()=>sessionStorage.getItem('lichessQuery')||''),[own,choose]=useState('b')
+ const [state,set]=useState({}),[loading,load]=useState('')
+ const side=fixed||own,query=q.trim().replace(/\s+/g,' '),active=data.linked&&data.search&&query.length>1
+ useEffect(()=>{
+  sessionStorage.setItem('lichessQuery',q)
+  if(!active)return
+  let live=true
+  const t=setTimeout(()=>request('search',{q:query}).then(rows=>{if(live)set({query,rows})}).catch(e=>{if(live)set({query,err:e.message})}),450)
+  return()=>{live=false;clearTimeout(t)}
+ },[query,active])
+ async function pull(s){
+  load(s.id)
+  try{const d=await request('import',{side,link:'https://lichess.org/study/'+s.id,pgn:''})
+   toast(s.name+' · '+d.lines+' variations imported')
+   finish(d.id)
+  }catch(e){toast(e.message)}finally{load('')}
+ }
+ if(!data.search)return <div className="lichess-search"><p>Restart Tempo to turn on Lichess search.</p></div>
+ if(!data.linked)return <div className="lichess-search"><button className="lichess-login" onClick={()=>connectLichess(toast,box)}><Search size={17}/><span className="grow">Log in to Lichess to search openings</span><b>Log in</b></button></div>
+ const now=active&&state.query===query?state:null
+ return <div className="lichess-search">
+ <label className="search"><Search size={17}/><input type="search" aria-label="Search Lichess studies" placeholder="Search Lichess for an opening…" value={q} onChange={e=>write(e.target.value)}/></label>
+ {active&&!fixed&&<div className="line"><span>I play</span><Seg options={[['w','White'],['b','Black']]} active={own} onChange={choose}/></div>}
+ {active&&(!now?<Loading text="Searching Lichess…"/>:now.err?<p role="alert">{now.err}</p>:!now.rows.length?<p>No public studies found. Try a shorter name.</p>:
+ <div className="course-choices study-results" aria-label="Lichess studies">{now.rows.map(s=><button key={s.id} disabled={!!loading} onClick={()=>pull(s)}>
+ <div className="grow"><h4>{s.name}</h4><small>{s.owner&&'by '+s.owner+' · '}{s.likes.toLocaleString()} {s.likes===1?'like':'likes'}{s.updated>0&&' · updated '+fmtDate(s.updated)}</small></div>
+ {loading===s.id?<small>Importing…</small>:<Download size={16}/>}</button>)}</div>)}
+ </div>
+}
+function ImportStudy({close,finish,toast,data}){
  const [link,write]=useState(''),[pgn,paste]=useState(''),[side,choose]=useState('b'),[busy,wait]=useState(false)
  async function send(){
   wait(true)
@@ -102,7 +142,8 @@ function ImportStudy({close,finish,toast}){
   }catch(e){toast(e.message)}finally{wait(false)}
  }
  return <Modal title="Import an opening study" close={close}>
- <p>Use a public Lichess study or a PGN with chapters, comments and sidelines. It stays separate from your games.</p>
+ <p>Search Lichess, or use a study link or a PGN with chapters, comments and sidelines. It stays separate from your games.</p>
+ <LichessSearch {...{data,finish,toast,side}} box="import"/>
  <input aria-label="Study link" placeholder="https://lichess.org/study/…" value={link} onChange={e=>write(e.target.value)}/>
  <label className="upload"><FileUp size={17}/> Choose PGN file<input type="file" accept=".pgn,.txt" onChange={async e=>{if(e.target.files[0]){write('');paste(await e.target.files[0].text())}}}/></label>
  <textarea aria-label="Study PGN" rows="5" placeholder="Or paste your PGN here…" value={pgn} onChange={e=>{write('');paste(e.target.value)}}/>
@@ -111,23 +152,21 @@ function ImportStudy({close,finish,toast}){
  <button className="primary" onClick={send} disabled={busy||(!link.trim()&&!pgn.trim())}>{busy?'Importing…':'Import variations'}<ArrowRight size={16}/></button>
  </Modal>
 }
-function Catalog({data,active,choose,close,importer}){
+function Catalog({data,active,choose,close,importer,toast}){
  return <Modal title="Opening library" close={close}>
  <p>Games count entries into the starting position in your latest 100 rapid games. Some openings share a starting line.</p>
+ <LichessSearch {...{data,toast}} finish={choose} box="courses"/>
  <div className="course-choices">{data.courses.map(c=><button key={c.id} className={c.id===active?'active':''} onClick={()=>choose(c.id)}><Board mini flip={c.side==='b'} fen={position(c,c.root).fen()}/><div className="grow"><h4><Dot side={c.side}/>{c.name}</h4><small>{c.count} lines · {c.source==='Tempo'?c.recent+' recent games':c.source==='Personal'?'Personal repertoire':'Imported study'}</small><Progress course={c}/></div><ChevronRight size={16}/></button>)}</div>
  <button className="secondary" onClick={importer}><Upload size={17}/> Import study</button>
  </Modal>
 }
 function LinkDialog({data,close,toast,reload}){
- async function connect(){
-  try{const {url}=await request('connect',{});location.assign(url)}catch(e){toast(e.message)}
- }
  return <Modal title="Lichess reference" close={close}><p>The explorer includes {data.sources.rapid.n.toLocaleString()} rated rapid games with an average Lichess rating of 900–1599, and {data.sources.strong.n.toLocaleString()} broadcast games where both players were rated 2200 or above.</p>
  <p>These offline samples cover the opening moves. They come from the <a className="gold" target="_blank" rel="noreferrer" href="https://database.lichess.org/">public database</a>. Each row shows the recorded results for White, draws and Black.</p>
  <h3>{data.linked?'Lichess connected':'Optional live lookup'}</h3>
  <p>Choose a live pool in Explorer to send that board position to Lichess. Live rapid uses the 1000–1599 rating groups. Results are cached on this PC.</p>
  <p>Sign-in happens on Lichess. Tempo requests no extra permissions, keeps the token in memory and forgets it at shutdown.</p>
- {data.linked?<button className="secondary" onClick={async()=>{await request('disconnect',{});reload();close()}}>Disconnect Lichess</button>:<button className="primary" onClick={connect}>Sign in with Lichess <ExternalLink size={17}/></button>}</Modal>
+ {data.linked?<button className="secondary" onClick={async()=>{await request('disconnect',{});reload();close()}}>Disconnect Lichess</button>:<button className="primary" onClick={()=>connectLichess(toast)}>Sign in with Lichess <ExternalLink size={17}/></button>}</Modal>
 }
 function Results({a}){
  const t=total(a)
@@ -280,15 +319,15 @@ function Trainer({c,config,exit,toast,finish}){
  const continuation=res&&answer===res.engine.pv[0]?res.engine.pv.slice(1):line&&answer===line.moves[moves.length]?line.moves.slice(moves.length+1):[]
  return <main className="studio drill opening-drill">
  <div className="board-wrap"><div className="player line"><h3><Dot side={side}/>{sideName(side)} · {c.name}</h3><span>{points} / {stats.length} first try</span></div>
- <Board fen={replay.ghost?.fen||preview?.fen||board.fen()} diagram={replay.ghost?.diagram} flip={side==='b'} last={replay.ghost?null:preview?preview.last:boardMoves.at(-1)} hint={res||preview?null:hint} arrow={!replay.ghost&&!preview&&res&&!res.correct?res.expected:null} onMove={!preview&&!res&&!busy&&player&&!finished?submit:null}/>
+ <Board fen={replay.ghost?.fen||preview?.fen||board.fen()} diagram={replay.ghost?.diagram} flip={side==='b'} last={replay.ghost?null:preview?preview.last:boardMoves.at(-1)} hint={res||preview?null:hint} arrow={!replay.ghost&&!preview&&res&&!res.correct?res.expected:replay.best} quiz={!res&&!finished} explore={res?replay.explore:null} onMove={res&&!busy&&!finished?u=>replay.explore(u,preview?null:{root:c.fen,moves:boardMoves}):!preview&&!res&&!busy&&player&&!finished?submit:null}/>
  <div className="player line"><button className="link" onClick={exit}><ArrowLeft size={16}/>Back to openings</button><span>{source&&'Reply · '+sources[source]}</span></div></div>
  <section className="card drill-panel">
  <span className="eyebrow"><Target size={17}/>{line?'Line recall':config.single?'Opening decision':sources[mode]+' training'}</span>
  {finished?<><h2>{points} of {stats.length} unaided</h2><p>Your missed positions return in ten minutes. For the next game, try describing the plan behind the move in one sentence.</p><p><AnalysisText fen={c.fen} moves={line?.moves||moves} anchor={moves.length} text={line?.why||c.plan}/></p><button className="primary" onClick={finish}>Finish <Check size={17}/></button></>:
  <><h2><AnalysisText fen={c.fen} moves={line?.moves||moves} anchor={moves.length} text={line?.title||c.name}/></h2>
  {boardMoves.length>0&&<Walk key={boardMoves.join()} replay={replay} fen={c.fen} moves={boardMoves} notes={line?.notes} label="Opening moves" compact/>}
- {preview&&<button className="link gold" onClick={replay.close}><RotateCcw size={15}/>Return to current position</button>}
- {busy?<Loading text={player?'Checking the move…':'Choosing a reply…'}/>:res?<><div className={'feedback '+(res.correct?'right':'')}>
+ {preview&&!replay.custom&&<button className="link gold" onClick={replay.close}><RotateCcw size={15}/>Return to current position</button>}
+ {busy?<Loading text={player?'Checking the move…':'Choosing a reply…'}/>:res?<><CustomLine replay={replay}/><div className={'feedback '+(res.correct?'right':'')}>
  <h3>{!res.answer?'Solution':res.correct?res.warning?'Line recalled · check the risk':res.match?'Recalled':'Good alternative':res.acceptable?'Playable, outside this line':'Try the alternative'}</h3>
  {res.played&&<p>You played <InlineLine fen={here} moves={res.answer===res.engine.pv[0]?res.engine.pv:[res.answer]} count={1}/>. {!res.match&&<>{line?'The lesson move is ':'Compare it with '}<InlineLine fen={here} moves={[res.expected]} />.</>}</p>}
  <MoveIdea fen={here} u={answer} note={answer===res.expected?line?.notes?.[moves.length+1]:null} reply={continuation[0]} line={continuation.slice(0,5)}/>
@@ -382,15 +421,15 @@ export function Openings({status,open,toast,entry}){
  const {data:c,err:problem}=useData('course/'+which,version)
  const reload=()=>tick(x=>x+1)
  function choose(id,ms=null){localStorage.setItem('tempoCourse',id);back(ms);pick(id);modal('');reload()}
- useEffect(()=>{let auth=new URLSearchParams(location.search).get('auth');if(auth){toast(auth==='ok'?'Connected to Lichess':'Lichess sign-in did not finish');history.replaceState(null,'','/#openings')}},[])
+ useEffect(()=>{let auth=new URLSearchParams(location.search).get('auth');if(auth){toast(auth==='ok'?'Connected to Lichess':'Lichess sign-in did not finish');history.replaceState(null,'','/#openings');const back=sessionStorage.getItem('lichessReturn');sessionStorage.removeItem('lichessReturn');if(back&&auth==='ok')modal(back)}},[])
  if(!data||!c)return <><Loading err={err||problem}/>{problem&&<button className="secondary" onClick={()=>choose('modern')}>Reset course</button>}</>
  const exit=()=>{test(null);reload();window.scrollTo(0,0)}
  function train(x){if(x.course!==which)pick(x.course);back(x.moves);test(x);window.scrollTo(0,0)}
  if(config?.ideas)return <IdeaTest c={c} exit={exit}/>
  if(config)return <Trainer c={c} config={config} exit={exit} toast={toast} finish={exit}/>
  return <><Desk key={which} {...{c,data,choose,modal,toast,reload,open,train,entry}} initial={resume}/>
- {box==='courses'&&<Catalog data={data} active={which} choose={choose} close={()=>modal('')} importer={()=>modal('import')}/>}
- {box==='import'&&<ImportStudy close={()=>modal('')} finish={choose} toast={toast}/>}
+ {box==='courses'&&<Catalog data={data} active={which} choose={choose} toast={toast} close={()=>modal('')} importer={()=>modal('import')}/>}
+ {box==='import'&&<ImportStudy data={data} close={()=>modal('')} finish={choose} toast={toast}/>}
  {box==='link'&&<LinkDialog data={data} close={()=>modal('')} toast={toast} reload={reload}/>}
  {box==='mastery'&&<Modal title="Repertoire mastery" close={()=>modal('')}><p>A decision counts as learned after three correct, unaided attempts on separate due dates. Matching positions share progress across move orders.</p><p>Course tests measure exact recall. Adaptive training accepts sound alternatives. A miss, reveal or assisted attempt is scheduled again in ten minutes.</p><p>{data.success||0} of {data.total} decisions passed without assistance across your repertoire.</p></Modal>}</>
 }

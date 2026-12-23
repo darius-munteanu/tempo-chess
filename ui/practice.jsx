@@ -3,10 +3,11 @@ import {AnalysisText,InlineLine} from './preview'
 import {Consequence} from './tryboard'
 import React,{useEffect,useState} from 'react'
 import {Chess} from 'chess.js'
-import {Target,Swords,ArrowRight,BookOpen,Clock3,Bookmark,ChevronRight,RotateCcw,Lightbulb,Eye,Check,CheckCircle2,ChevronLeft,ChevronDown,Flame,RefreshCw,GraduationCap,Brain,CalendarDays,Flag,Timer} from 'lucide-react'
+import {ChartNoAxesColumn,Target,Swords,ArrowRight,BookOpen,Clock3,Bookmark,ChevronRight,RotateCcw,Lightbulb,Eye,Check,CheckCircle2,ChevronLeft,ChevronDown,Flame,RefreshCw,GraduationCap,Brain,CalendarDays,Flag,Timer} from 'lucide-react'
 import {Board} from './board'
 import {api,useData,Loading,fmtDate,sideName,opp,color,notation,cp,Dot,Seg} from './ui'
-import {MoveIdea,Walk,useReplay} from './teaching'
+import {MoveIdea,Walk} from './teaching'
+import {CustomLine,EvalRail,useReplay} from './explore'
 import {Patterns} from './patterns'
 export function Practice({patterns,go,toast,...props}){
  if(patterns)return <Patterns go={go} toast={toast}/>
@@ -74,6 +75,8 @@ function Drill({c,done,open,toast,idx,total,advance,record,archive,fromLab}){
  const [cursor,cue]=useState(c.rehearse?c.i%2:c.i),[missed,warn]=useState(false)
  const replay=useReplay(),preview=replay.frame
  const assisted=React.useRef(false)
+ const [bar,showBar]=useState(()=>{try{return localStorage.getItem('drillEval')==='1'}catch{return false}})
+ const toggleBar=()=>{showBar(!bar);try{localStorage.setItem('drillEval',bar?'0':'1')}catch{}}
  const [compare,toggleCompare]=useState(false)
  useEffect(()=>{if(preview)toggleCompare(false)},[preview])
  const first=React.useRef(c.firstMove)
@@ -83,7 +86,7 @@ function Drill({c,done,open,toast,idx,total,advance,record,archive,fromLab}){
  if(cursor<c.i){
     const mv=g.moves[cursor]
     return <main className="studio drill"><div className="board-wrap">
-    <Board fen={mv.fen} flip={c.i%2===1} last={g.moves[cursor-1]?.uci} onMove={move=>{if(move===mv.uci){warn(false);cue(cursor+2)}else warn(true)}}/></div>
+    <Board quiz fen={mv.fen} flip={c.i%2===1} last={g.moves[cursor-1]?.uci} onMove={move=>{if(move===mv.uci){warn(false);cue(cursor+2)}else warn(true)}}/></div>
     <div className="card drill-panel"><span className="eyebrow"><BookOpen size={16}/> Opening rehearsal</span><h2>{g.name}</h2>
     <p>Replay your opening moves. The engine test begins at move {Math.floor(c.i/2)+1}. Earlier moves just reconstruct the position.</p>
     <h3>{sideName(color(cursor))} · Move {Math.floor(cursor/2)+1}</h3>
@@ -133,10 +136,12 @@ function Drill({c,done,open,toast,idx,total,advance,record,archive,fromLab}){
  const solved=res?.correct||res?.reveal
  const change=solved&&!steps&&m?.error?consequence(m,g.moves[c.i+1]):null
  const shown=compare&&!preview&&!replay.ghost&&change
+ const canExplore=!spar&&!!solved&&!checking
+ const here=shown?{root:m.fen,moves:[m.uci]}:solved?{root:res.from,moves:res.correct&&res.move?[res.move]:[]}:null
  const moveNum=Math.floor(c.i/2)+1
- return <main className="studio drill">
- <div className="board-wrap"><div className="line player"><h3><Dot side={mySide}/>{shown?'After '+change.played:preview?'Line preview · '+sideName(new Chess(preview.fen).turn())+' to play':sideName(mySide)+' to play'}</h3><span>{spar?'Training game':'Position '+(idx+1)+' / '+total}</span></div>
- <Board fen={shown?.fen||replay.ghost?.fen||preview?.fen||cur} diagram={shown?.diagram||replay.ghost?.diagram} flip={mySide==='b'} last={shown?m.uci:replay.ghost?null:preview?preview.last:last} hint={preview?null:hint} arrow={!shown&&!replay.ghost&&!preview&&res?.reveal?res.engine.pv[0]:null} onMove={(!preview&&!solved&&!checking&&turn&&!over)?attempt:null}/>
+ return <main className={'studio drill'+(bar?' with-rail':'')}>
+ <div className="board-wrap"><div className="line player"><h3><Dot side={mySide}/>{shown?'After '+change.played:preview?(replay.custom?'Your line · ':'Line preview · ')+sideName(new Chess(preview.fen).turn())+' to play':sideName(mySide)+' to play'}</h3><div className="row"><button className={'eval-toggle'+(bar?' on':'')} aria-pressed={bar} title={bar?'Hide the evaluation bar':'Show the evaluation bar'} onClick={toggleBar}><ChartNoAxesColumn size={15}/>Eval bar</button><span>{spar?'Training game':'Position '+(idx+1)+' / '+total}</span></div></div>
+ <div className={bar?'board-line':undefined}>{bar&&<EvalRail fen={shown?.fen||preview?.fen||cur} flip={mySide==='b'}/>}<Board fen={shown?.fen||replay.ghost?.fen||preview?.fen||cur} diagram={shown?.diagram||replay.ghost?.diagram} flip={mySide==='b'} last={shown?m.uci:replay.ghost?null:preview?preview.last:last} hint={preview?null:hint} arrow={replay.best||(!shown&&!replay.ghost&&!preview&&res?.reveal?res.engine.pv[0]:null)} quiz={!spar&&!canExplore} explore={canExplore?replay.explore:null} onMove={canExplore?u=>replay.explore(u,preview?null:here):(!preview&&!solved&&!checking&&turn&&!over)?attempt:null}/></div>
  <div className="line player"><button className="link" onClick={done}><ChevronLeft size={16}/>{archive?'All mistakes':fromLab?'Opening lab':'Practice'}</button><button disabled={checking} className="link" onClick={reset}><RotateCcw size={15}/>Reset board</button></div></div>
  <section className="card drill-panel">{!spar&&total>1&&<progress aria-label="Session progress" value={idx+(used?1:0)} max={total}/>}<span className="eyebrow">{spar?<Swords size={17}/>:<Target size={17}/>}{spar?'Sparring':steps?'Follow-up '+steps:'Find the move'}</span>
  <h2>{c.spar?'Play Stockfish':g.name}</h2>{!c.spar&&<p>Move {moveNum} · {sideName(mySide)} · {fmtDate(g.ts)}</p>}
@@ -148,6 +153,7 @@ function Drill({c,done,open,toast,idx,total,advance,record,archive,fromLab}){
  </>:<>
  <p className="prompt">{steps?'Now find your next move against the engine’s reply.':'What would you play here? What is your opponent’s strongest reply?'}</p>
  {checking&&<Loading text="Checking with Stockfish…"/>}
+ <CustomLine replay={replay} ready={canExplore}/>
  {res&&!checking&&<div className={'feedback '+(res.correct?'right':'')}><h3>{res.correct?'Good find':res.reveal?'Engine solution':'Try another move'}</h3>
  {change&&<div className="change-note">
  <b>After your game move {change.played}</b><p>{change.text}</p>

@@ -4,11 +4,8 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 import requests
+from paths import ROOT, DATA, CONFIG
 
-ROOT = Path(__file__).resolve().parents[1]
-# Personal data lives outside the program folder, so upgrades never touch it.
-DATA = Path(os.environ.get('TEMPO_DATA') or Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'TempoChess')
-CONFIG = DATA / 'config.json'
 USERNAME = re.compile(r'[A-Za-z0-9_-]{3,25}')
 
 def configured():

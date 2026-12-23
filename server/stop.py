@@ -1,11 +1,20 @@
-"""Shut down a running Tempo server and wait for it. Used by the installer and uninstaller."""
-import socket, time, urllib.request
-PORT=8771
+"""Close Tempo's window and server, and wait for them. Used by the installer and uninstaller."""
+import os, socket, subprocess, time, urllib.request
+from paths import DATA, PORT
 def listening():
     with socket.socket() as s:
         s.settimeout(1)
         return s.connect_ex(('127.0.0.1',PORT))==0
+def close_window():
+    """Edge keeps Tempo's browser profile locked while its window is open. Other Edge windows are left alone."""
+    script="""$p=Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:TEMPO_PROFILE) }
+$p | ForEach-Object { $w=Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; if($w.MainWindowHandle -ne 0){ $null=$w.CloseMainWindow() } }
+if($p){ Wait-Process -Id $p.ProcessId -Timeout 5 -ErrorAction SilentlyContinue; Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }"""
+    subprocess.run(['powershell','-NoProfile','-Command',script],env={**os.environ,'TEMPO_PROFILE':str(DATA/'browser')},
+        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=30)
 if __name__=='__main__':
+    try:close_window()
+    except (OSError,subprocess.SubprocessError):pass
     try:
         base=f'http://127.0.0.1:{PORT}/api/'
         if urllib.request.urlopen(base+'ping',timeout=3).read()==b'"tempo"':

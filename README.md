@@ -16,17 +16,29 @@ Your first review can take a while if you have a lot of games. You can use the a
 
 ![A game review in Tempo, with the board, key moves and accuracy](docs/review.png)
 
+### Play, then analyse in one click
+
+![A finished Chess.com game with an Analyse in Tempo button](docs/play.png)
+
+Open **Play** to play on Chess.com inside the Tempo window, using your normal account. When the game ends, press **Analyse in Tempo** and your review opens.
+
+- **No adverts.** Chess.com's ads are hidden in the Tempo window. Your normal browser isn't changed.
+- **Fair play.** Tempo never analyses a game in progress, and the coach is locked until it ends.
+
+### Learn from your games
+
 - **Free game analysis.** Every move is graded, from Brilliant to Blunder, with accuracy scores and the better move explained.
 - **Puzzles from your own games.** Go back to real positions you played and find the move you missed.
 - **Mistake practice.** See all your mistakes in one place and drill them. The ones you get wrong come back later.
+- **Your line.** After a puzzle, move any piece to try your own idea and see what Stockfish thinks.
 - **Openings.** Learn openings with short lessons, see how you do in each one, and practise the lines you play.
-- **Lichess integration.** Import Lichess studies, look up moves in the Lichess opening explorer, and solve over 11,000 Lichess puzzles.
+- **Lichess integration.** Find and import Lichess studies, look up moves in the Lichess opening explorer, and solve over 11,000 Lichess puzzles.
 
-New games are added automatically while Tempo is running. You can also import PGN files.
+New games appear within seconds of finishing while Tempo is open. You can also import PGN files.
 
 ## AI coach
 
-Every game review has an **AI coach** tab where you can talk through your moves. Ask why a move was bad, or what would have happened if you'd played something else.
+Press **Ask the coach** on any board to talk through the position. Ask what to do next, what your opponent is threatening, or "what if I play Nf3?". Game reviews also have an **AI coach** tab for talking through the moves you played.
 
 It works straight away using Stockfish's notes. For better answers, click **Install AI coach** in the top right. This is a 2.5 GB download that runs on your PC.
 
@@ -34,7 +46,9 @@ It works straight away using Stockfish's notes. For better answers, click **Inst
 
 Your games and practice history stay on your PC, in `%LOCALAPPDATA%\TempoChess`. There is no tracking. Tempo only goes online to get your games from Chess.com, use Lichess features, or download the AI coach.
 
-Closing the window leaves Tempo running in the background. To stop it, click your initials and choose **Shut down local server**.
+Tempo has its own Microsoft Edge window, so your Chess.com login there is separate from your normal browser. Tempo never sees your password.
+
+Closing the window closes Tempo. An unfinished review carries on next time.
 
 ## Build from source
 
@@ -54,6 +68,7 @@ py -3.12 -m venv .venv
 | --- | --- |
 | `server` | Python server, game sync and analysis |
 | `ui` | React interface |
+| `extension` | Analyse in Tempo button and ad removal for the Tempo window |
 | `assets` | Opening and puzzle data |
 | `installer` | Build script and Windows installer |
 | `tests` | Server tests |

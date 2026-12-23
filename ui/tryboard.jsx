@@ -3,7 +3,8 @@ import React,{useState,useEffect} from 'react'
 import {Chess} from 'chess.js'
 import {Board} from './board'
 import {api,useData,sideName} from './ui'
-import {explain,Walk,useReplay} from './teaching'
+import {explain,Walk} from './teaching'
+import {CustomLine,useReplay} from './explore'
 import {caseStudy,playFrames} from './strategy'
 import {RotateCcw,Lightbulb} from 'lucide-react'
 const piece={p:'pawn',n:'knight',b:'bishop',q:'queen',r:'rook',k:'king'}
@@ -53,11 +54,12 @@ export function TryBoard({row,children}){
  function reset(){replay.close();set('');engine(null);show(false);warn('')}
  return <div className="try-position">
  <div className="line"><b>{sideName(side)} to play</b><button className="link gold" disabled={busy} onClick={reset}><RotateCcw size={14}/>Reset</button></div>
- <Board fen={frame?.fen||candidate?.after||fen} flip={side==='b'} last={frame?.last||candidate?.lan} diagram={frame?.diagram} arrow={!frame&&!move&&reveal?original?.engine?.pv[0]:null} onMove={!move&&!busy&&!frame?play:null}/>
+ <Board fen={frame?.fen||candidate?.after||fen} flip={side==='b'} last={frame?.last||candidate?.lan} diagram={frame?.diagram} arrow={!frame&&!move&&reveal?original?.engine?.pv[0]:replay.best} quiz={!move&&!reveal} explore={(move||reveal)&&!busy?replay.explore:null} onMove={busy?null:frame||move?u=>replay.explore(u,frame?null:{root:fen,moves:[move]}):play}/>
  <div className="line"><span>{move?busy?'Checking the reply…':match?'You found the engine move.':'Compare the two plans.':'Move a piece or drag it to a square.'}</span>
  {!move&&!reveal&&<button className="link gold" onClick={()=>show(true)}><Lightbulb size={15}/>Show why</button>}
  {move&&<button className="link gold" disabled={busy} onClick={reset}>Try another move</button>}</div>
  {error&&<p>{error}</p>}
+ <CustomLine replay={replay} ready={!!move&&!busy}/>
  {move&&v&&<><Why title="You played" fen={fen} line={[move,...v.pv]} peek={replay.peek}/><Walk fen={fen} moves={[move,...v.pv.slice(0,5)]} label="Play out your move" replay={replay}/></>}
  {(reveal||move&&!busy)&&!match&&original?.engine&&<><Why title="Stockfish suggests" fen={fen} line={best} peek={replay.peek}/><Walk replay={replay} fen={fen} moves={best.slice(0,6)} label="Play out the suggestion"/></>}
  {(reveal||move)&&children}

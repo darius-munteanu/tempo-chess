@@ -4,7 +4,8 @@ import {Chess} from 'chess.js'
 import {ArrowLeft,ArrowRight,ArrowUpRight,Check,Clock3,Eye,Lightbulb,Target,Swords,Timer,Focus,RotateCcw,GraduationCap,Sparkles,ShieldCheck} from 'lucide-react'
 import {api,useData,Loading,Dot,sideName} from './ui'
 import {Board} from './board'
-import {Walk,useReplay} from './teaching'
+import {Walk} from './teaching'
+import {CustomLine,useReplay} from './explore'
 
 function Puzzle({id,index,total,exit,next,toast}){
  const replay=useReplay(),view=replay.frame
@@ -37,13 +38,14 @@ function Puzzle({id,index,total,exit,next,toast}){
  if(feedback?.solved&&feedback.san.endsWith('#'))solution.splice(step*2,solution.length,feedback.san)
  return <main className="studio drill opening-drill">
  <div className="board-wrap">
- <div className="player line"><h3><Dot side={side}/>{view?'Solution replay':solved?sideName(side)+' · '+feedback.theme:sideName(side)+' to move'}</h3><span>{index+1} of {total}</span></div>
- <Board fen={replay.ghost?.fen||view?.fen||(feedback?.solved?feedback.fen:node.fen)} diagram={replay.ghost?.diagram} flip={side==='b'} last={replay.ghost?null:view?view.last:feedback?.solved?feedback.last:node.last} arrow={!replay.ghost&&!view&&!feedback?.solved?feedback?.answer:null} onMove={busy||solved?null:play} hint={solved?null:tip?.square}/>
+ <div className="player line"><h3><Dot side={side}/>{replay.custom?'Your line':view?'Solution replay':solved?sideName(side)+' · '+feedback.theme:sideName(side)+' to move'}</h3><span>{index+1} of {total}</span></div>
+ <Board fen={replay.ghost?.fen||view?.fen||(feedback?.solved?feedback.fen:node.fen)} diagram={replay.ghost?.diagram} flip={side==='b'} last={replay.ghost?null:view?view.last:feedback?.solved?feedback.last:node.last} arrow={!replay.ghost&&!view&&!feedback?.solved?feedback?.answer:replay.best} quiz={!solved} explore={solved?replay.explore:null} onMove={busy?null:solved?u=>replay.explore(u,view?null:{root:feedback.solved?feedback.fen:node.fen,moves:[]}):play} hint={solved?null:tip?.square}/>
  <div className="player line"><button className="link" onClick={exit}><ArrowLeft size={16}/>End set</button><span>Lichess · {node.rating}</span></div></div>
  <section className="card drill-panel">
  <span className="eyebrow"><Focus size={17}/>Pattern training</span>
  <div className="set-meter">{Array.from({length:total},(_,i)=><i key={i} className={i<index?'past':i===index?'now':''}/>)}</div>
  {solved?<><h2>{feedback.solved?(clean?'Solved unaided':'Solved with practice'):'Solution'}</h2>
+ <CustomLine replay={replay}/>
  <div className="feedback right"><h3>{feedback.theme}</h3><p><AnalysisText text={feedback.why} fen={node.origin} moves={solution}/></p><Walk replay={replay} fen={node.origin} moves={solution} label="Solution moves" extend/></div>
  <p>{clean?'You’ll see this position again after a longer interval.':'Try it again in ten minutes. Reconstruct the threat before you choose your move.'}</p>
  <button className="primary" onClick={()=>next(!!clean)}>{index+1===total?'See results':'Next puzzle'}<ArrowRight size={16}/></button>

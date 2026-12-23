@@ -64,6 +64,21 @@ def study_pgn(link):
             if len(raw)>3500000:raise HTTPException(400,'Please export a smaller selection of chapters.')
         return raw.decode('utf-8-sig',errors='replace'),'https://lichess.org/study/'+m[1]
 
+def search_studies(query):
+    query=' '.join(str(query).split())[:80]
+    if len(query)<2:return []
+    if not session.get('access'):raise HTTPException(401,'Log in to Lichess to search studies.')
+    r=call('GET','https://lichess.org/study/search',params=dict(q=query,order='popular'),headers={'Accept':'application/json'})
+    try:
+        if r.status_code!=200:raise ValueError()
+        found=r.json()['paginator']['currentPageResults']
+        # Lichess also matches chapters and topics. Put matching titles first.
+        plain=lambda t:t.lower().replace('defence','defense').replace('-',' ')
+        found.sort(key=lambda s:not all(w in plain(s['name']) for w in plain(query).split()))
+        return [dict(id=s['id'],name=s['name'],likes=s.get('likes',0),owner=(s.get('owner') or {}).get('name',''),
+                     updated=s.get('updatedAt',0)//1000) for s in found if s.get('visibility','public')=='public']
+    except (ValueError,KeyError,TypeError):raise HTTPException(502,'Lichess search is unavailable. Paste a study link instead.')
+
 def standard_moves(board,data):
     """Explorer represents castling as king-to-rook, even in standard chess."""
     return {board.parse_uci(u).uci():counts for u,counts in data.items()}

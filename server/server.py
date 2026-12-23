@@ -1,13 +1,21 @@
-import time, json, threading, re, traceback, sys, socket, subprocess
+if __name__=='__main__':
+    import gc
+    gc.disable()  # Loading makes many objects and no garbage.
+    import boot
+    started=boot.begin()
+import time, json, threading, os, re, traceback, sys, webbrowser, socket, datetime, subprocess
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse,JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
+import live
+import chat, window
 import library, engine, study, training, coach, coach_setup, sync, chess, setups
 from library import ROOT, DATA,key,USER
 
-PORT=8771
-VERSION='1.3.0'
+from paths import PORT
+
+VERSION='1.4.0'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -19,6 +27,7 @@ status=dict(sync='',analysis='',error='',version=0,checked=0,added=0,lag=False,i
 stop=threading.Event()
 analysis_requested=threading.Event()
 wake=threading.Event()
+live_wake=threading.Event()
 watch=None
 # Coalesce focus events from multiple tabs. A return to Tempo gets an immediate
 # check and the following two scheduled checks use fresh monthly snapshots.
@@ -29,9 +38,11 @@ def bg(fn,*args):
 
 def load_scores():
     with engine.connect() as db:
-        updated={k:json.loads(v) for k,b,v in db.execute("select k,budget,payload from evals") if k not in ev or ev[k]['budget']<b}
-    ev.update(updated)
-    return bool(updated)
+        rows=[(k,v) for k,b,v in db.execute("select k,budget,payload from evals") if k not in ev or ev[k]['budget']<b]
+    # One large parse is much quicker than thousands of small ones.
+    ev.update(zip((k for k,_ in rows),json.loads('['+','.join(v for _,v in rows)+']')))
+    return bool(rows)
+
 def refresh():
     global games,excluded,grades
     gs,skipped=library.load()
@@ -92,6 +103,46 @@ def finish_watch():
         status['ready']=match['id']
         watch=None
 
+def pick_up(source):
+    active=current_watch()
+    fresh=time.monotonic()-playing['seen']<20
+    # Keep following a game after its tab is left, until Chess.com says it is over.
+    gid=playing['gid'] if (fresh or game_on()) and playing['gid'] not in games else ''
+    rows=source.check(set(games),bool(active or fresh or gid),(active['gid'] if active else '') or gid)
+    if gid and gid==playing['gid']:
+        playing['mine']=source.unfinished==gid
+        if playing['mine']:playing['checked']=time.monotonic()
+    if not rows or not lock.acquire(timeout=30):return
+    try:
+        if live.store(rows):refresh()
+        finish_watch()
+    finally:lock.release()
+    analysis_requested.set()
+
+def live_loop():
+    if not sync.USER:return
+    source=live.Pickup()
+    while not stop.is_set():
+        try:
+            pick_up(source)
+            source.pause=live.PAUSE
+            active=bool(source.online or current_watch() or game_on() or time.monotonic()-playing['seen']<20)
+            status['live']='on' if active else 'idle'
+            live_wake.wait(live.FAST if active else live.IDLE)
+            live_wake.clear()
+        except Exception as e:
+            # The archive sync keeps running, so a refusal only costs speed.
+            if not isinstance(e,(live.Refused,live.requests.RequestException)):traceback.print_exc()
+            status['live']='paused'
+            print('Live check paused for',source.pause,'s:',type(e).__name__,e,flush=True)
+            stop.wait(source.pause)
+            source.pause=min(live.PAUSE_MAX,source.pause*2)
+
+class Interrupted:
+    """Deepening the archive gives way as soon as a new game needs its first review."""
+    @staticmethod
+    def is_set():return stop.is_set() or analysis_requested.is_set()
+
 def analyse_archive():
     # Downloads and analysis have separate queues. A long deep scan must not
     # delay publication of the next finished game or block a manual refresh.
@@ -114,7 +165,7 @@ def analyse_archive():
             publish()
         if analysis_requested.is_set():return
         status.update(analysis='Deepening Stockfish review')
-        engine.index(games.copy(),lambda s:cb('Deep review',s),workers=engine.WORKERS,stop=stop)
+        engine.index(games.copy(),lambda s:cb('Deep review',s),workers=engine.WORKERS,stop=Interrupted)
         publish(True)
     except Exception as e:
         traceback.print_exc()
@@ -178,6 +229,9 @@ def deepen(gid):
 @app.middleware('http')
 async def local(request:Request,call_next):
     allowed=[f"127.0.0.1:{PORT}",f"localhost:{PORT}"]
+    # The extension may report a game and nothing else.
+    if request.url.path=='/api/play' and request.headers.get('origin')==EXTENSION and request.headers.get('x-tempo')=='local' and request.headers.get('host') in allowed:
+        return await call_next(request)
     if request.headers.get('host') not in allowed or (request.method!='GET' and
        (request.headers.get('origin','http://'+allowed[0]) not in ['http://'+h for h in allowed] or request.headers.get('x-tempo')!='local')):
         return JSONResponse({"detail":"Local requests only"},403)
@@ -190,7 +244,7 @@ async def local(request:Request,call_next):
 @app.get('/api/status')
 def state():
     active=current_watch()
-    return dict({**status,'interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
+    return dict({**status,'build':BUILD,'playing':game_on(),'game_url':'https://www.chess.com'+playing['path'] if game_on() else '','extension':str(engine.ROOT/'extension'),'interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
       watch={k:active[k] for k in ('gid','tc','until')} if active else None,
       jobs=jobs.copy(),last=last_sync(),coach=coach.device if coach.available() else '',coachSetup=coach_setup.status(),user=USER,setup=not sync.SETUP_DONE,app=VERSION,
       reviewed=sum(r is not None for r in grades.values()),total=len(games),excluded=excluded)
@@ -256,6 +310,7 @@ def do_watch(data:dict):
     watch=dict(gid=target,tc=control,until=int(time.time())+sync.WATCH_SECONDS,known=set(games))
     finish_watch()
     wake.set()
+    live_wake.set()
     return True
 
 @app.post('/api/sync')
@@ -269,6 +324,7 @@ def do_sync(data:dict|None=None):
         if now-last_quick>=sync.WATCH_INTERVAL and not wake.is_set():
             fresh_until=now+2.5*sync.INTERVAL
             wake.set()
+            live_wake.set()
         return True
     target=str((data or {}).get('gid',''))
     if target and not re.fullmatch(r'\d{5,16}',target):raise HTTPException(400,'Use a numeric Chess.com game ID.')
@@ -380,6 +436,38 @@ def ask(gid:str,i:int,data:dict):
     msg,fallback=coach.discuss(g,{**g['moves'][i],**r},occ,q,data.get('history',[]),variant)
     return dict(message=msg,fallback=fallback)
 
+@app.post('/api/chat')
+def talk(data:dict):
+    if game_on():raise HTTPException(423,'You have a game in progress on Chess.com. The coach is back as soon as it ends.')
+    fen=str(data.get('fen',''))
+    checkfen(fen)
+    question=str(data.get('question','')).strip()[:400]
+    if not question:raise HTTPException(400,'Ask a question about the position.')
+    history=data.get('history')
+    return chat.answer(sys.modules[__name__],fen,question,history if isinstance(history,list) else [],data.get('side'))
+
+# The browser extension reports the Chess.com game that is open. It never sends
+# moves, and nothing is analysed until Chess.com marks that game as finished.
+EXTENSION='chrome-extension://lggddecacdmjginjkomgchglpeeehohh'
+playing=dict(gid='',path='',seen=-1e9,checked=-1e9,mine=False)
+def game_on():
+    # The limit only matters if Chess.com stops answering before the game ends.
+    return bool(playing['mine'] and time.monotonic()-playing['checked']<1200 and playing['gid'] not in games)
+@app.post('/api/play')
+def play(data:dict):
+    gid=str(data.get('gid') or '')
+    if gid and not re.fullmatch(r'\d{5,16}',gid):raise HTTPException(400,'Unknown game')
+    path=str(data.get('path') or '')
+    # Browsing elsewhere on Chess.com does not end the game in progress.
+    if gid!=playing['gid'] and not game_on():
+        playing.update(gid=gid,mine=False,path=path if re.fullmatch(r'/(?:[\w-]{2,5}/)?game/(?:live/)?'+gid,path) else '/game/live/'+gid)
+        if gid:live_wake.set()
+    playing['seen']=time.monotonic()
+    if data.get('ended') and gid:live_wake.set()  # The result is on screen, so look now.
+    latest=next((g for g in games.values() if g['kind']!='pgn'),None)
+    ready=lambda g:dict(id=g['id'],graded=grades.get(g['id']) is not None)
+    return dict(playing=game_on(),game=ready(games[gid]) if gid in games else None,latest=ready(latest) if latest else None)
+
 @app.get('/api/pgn/{gid}')
 def export(gid:str):
     from fastapi.responses import PlainTextResponse
@@ -420,40 +508,73 @@ def shutdown():
     wake.set()
     service.should_exit=True
     return True
+# Progress kept by the everyday browser, for the first run of Tempo's own window.
+BUILD=window.build()
+HANDOFF=DATA/'handoff.json'
+@app.post('/api/handoff')
+def hand_over(data:dict):
+    kept={str(k):v for k,v in (data.get('data') or {}).items() if re.match(r'run:|tempo|drillEval$',str(k)) and isinstance(v,str)}
+    if not HANDOFF.exists():HANDOFF.write_text(json.dumps(kept),'utf8')
+    return True
+@app.get('/api/handoff')
+def handed_over():
+    return json.loads(HANDOFF.read_text('utf8')) if HANDOFF.exists() else {}
+@app.post('/api/window')
+def new_window():
+    bg(open_ui,'http://127.0.0.1:'+str(PORT))
+    return True
 import academy, mistakes
 @app.get('/api/mistakes')
 def mistake_library():
     return mistakes.report(games,grades.copy())
 academy.attach(app,sys.modules[__name__])
 app.mount("/",StaticFiles(directory=ROOT/'dist',html=True,check_dir=False),name='ui')
+def open_ui(url):
+    """Tempo's own window, or a normal browser tab if Edge is missing."""
+    hold[0]=time.monotonic()+20
+    if not window.show(url,lambda:HANDOFF.exists()):webbrowser.open(url)
 
-def wait_for_port():
-    """After an account change, the previous process needs a moment to finish."""
-    for _ in range(150):
-        with socket.socket() as probe:
-            if probe.connect_ex(('127.0.0.1',PORT)):return
-        time.sleep(.2)
+hold=[0.0]
+@app.post('/api/hold')
+def expect_window():
+    """Another launch is about to open a window, so do not close underneath it."""
+    if stop.is_set():raise HTTPException(503,'Tempo is closing.')
+    hold[0]=time.monotonic()+20
+    return True
 
-if __name__=='__main__':
-    import requests, window
-    url='http://127.0.0.1:'+str(PORT)
-    if sys.stderr is None:
-        sys.stdout=sys.stderr=open(DATA/'service.log','a',encoding='utf-8',buffering=1)
-    if '--replace' in sys.argv:wait_for_port()
-    else:
-        running=False
-        try:running=requests.get(url+'/api/ping',timeout=1).json()=='tempo'
-        except Exception:pass
-        if running:
-            window.show(url)
-            sys.exit(0)
+def window_loop(opener=None):
+    """Closing Tempo's last window closes the server too."""
+    seen=opener is not None;gone=0
+    if opener:
+        opener.join()
+        hold[0]=time.monotonic()+5  # The window may have been closed while Tempo was loading.
+    while not stop.wait(1):
+        if window.is_open():seen=True;gone=0
+        elif seen and time.monotonic()>hold[0]:
+            gone+=1
+            if gone>=3:shutdown()
+
+def main(sock,splash,opener,argv=sys.argv):
+    global service
     engine.init()
     refresh()
     bg(analysis_loop)
     bg(sync_loop)
-    if '--app' in sys.argv or '--open' in sys.argv:threading.Timer(1.5,window.show,args=(url,)).start()
+    bg(live_loop)
+    bg(window_loop,opener)
     service=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=PORT,access_log=False))
-    try:service.run()
+    if not opener and ('--open' in argv or '--app' in argv):
+        def later():
+            while not service.started:time.sleep(.05)
+            open_ui('http://127.0.0.1:'+str(PORT))
+        bg(later)
+    splash.stop()
+    try:service.run(sockets=[sock])
     finally:
         stop.set()
         coach.release(True)
+
+if __name__=='__main__':
+    import gc
+    threading.Timer(8,gc.enable).start()
+    main(*started)

@@ -7,7 +7,7 @@ import {playFrames,green,gold} from './strategy'
 // consumes it, so archive thumbnails stay put and a drill cannot score a click.
 const Preview=createContext(null)
 export function useBoardPreview(){
- return useContext(Preview)?.current
+ return useContext(Preview)
 }
 function position(fen,frames,n,square){
  const move=frames[n-1],at=move?.after||fen
@@ -54,7 +54,7 @@ export function PreviewScope({children}){
  useEffect(()=>{
    if(!pin&&!ghost)return
    const outside=e=>{
-     if(!e.target.closest('[data-notation],.notation-bar'))close()
+     if(!e.target.closest('[data-notation],.notation-bar,.board[data-explore]'))close()
    }
    const key=e=>{
      if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,textarea,select,[role=dialog]'))return
@@ -67,7 +67,7 @@ export function PreviewScope({children}){
    window.addEventListener('keydown',key,true)
    return()=>{window.removeEventListener('click',outside,true);window.removeEventListener('keydown',key,true)}
  },[pin,ghost])
- return <Preview.Provider value={{current:pin||ghost,pin,choose,hover}}>
+ return <Preview.Provider value={{current:pin||ghost,pin,choose,hover,close}}>
  {children}
  {pin&&<div className="notation-bar" role="group" aria-label="Board preview">
  <Eye size={16}/><b aria-live="polite">{pin.title}</b>

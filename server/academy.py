@@ -296,7 +296,7 @@ def menu(p,ev):
         samples=p.nodes.get((c['side'],entry),[])
         n=sum(1 for g,i,m,r in samples if g['id'] in p.recent_ids and (c['root'] or m['uci'] in choices.get(entry,{})))
         courses.append(dict(**public_book(c),recent=n,count=len(c['lines']),decisions=len(positions),learnt=sum(mem.get(k,(0,0))[0]>=3 for k in positions)))
-    return dict(courses=courses,due=due,total=hist[0],success=hist[1],sources=REFERENCE,linked=bool(lichess_link.session.get('access')))
+    return dict(courses=courses,due=due,total=hist[0],success=hist[1],sources=REFERENCE,search=True,linked=bool(lichess_link.session.get('access')))
 
 def scheduled(kind,k,ok,move,ctx,topic):
     t=time.time()
@@ -566,6 +566,7 @@ def attach(app,server):
     @app.post('/api/open/{action}')
     def run(action:str,data:dict):
         if action=='import':return import_book(data)
+        if action=='search':return lichess_link.search_studies(data.get('q',''))
         if action=='from-game':
             i=data.get('i')
             check(isinstance(i,int) and 0<=i<44)

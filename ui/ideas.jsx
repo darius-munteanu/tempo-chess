@@ -5,7 +5,8 @@ import {ArrowLeft,ArrowRight,Lightbulb,Check,Target} from 'lucide-react'
 import {Chess} from 'chess.js'
 import {Board} from './board'
 import {sideName,Dot} from './ui'
-import {planKey,Walk,useReplay} from './teaching'
+import {planKey,Walk} from './teaching'
+import {CustomLine,useReplay} from './explore'
 import {quizArrows} from './notation'
 
 // Each puzzle starts at an exact lesson position. Both the diagram and the demonstration use the course moves.
@@ -52,7 +53,7 @@ export function IdeaTest({c,exit}){
  }
  return <main className="studio drill opening-drill"><div className="board-wrap">
  <div className="player line"><h3><Dot side={c.side}/>{sideName(c.side)} · {c.name}</h3><span>{index+1} / {questions.length}</span></div>
- <Board flip={c.side==='b'} onMove={!view&&!attempt?tryMove:null} fen={replay.ghost?.fen||view?.fen||played?.after||b.fen()} last={replay.ghost?null:view?view.last:attempt||moves.at(-1)} diagram={replay.ghost?.diagram||(look&&!view?look:null)} arrow={!attempt&&!replay.ghost&&choice!==null&&!view&&!look?line.moves[n]:null}/>
+ <Board flip={c.side==='b'} quiz={choice===null} explore={choice!==null?replay.explore:null} onMove={!view&&!attempt?tryMove:choice!==null?u=>replay.explore(u,view?null:{root:b.fen(),moves:[attempt]}):null} fen={replay.ghost?.fen||view?.fen||played?.after||b.fen()} last={replay.ghost?null:view?view.last:attempt||moves.at(-1)} diagram={replay.ghost?.diagram||(look&&!view?look:null)} arrow={!attempt&&!replay.ghost&&choice!==null&&!view&&!look?line.moves[n]:replay.best}/>
  <div className="player line"><button className="link" onClick={exit}><ArrowLeft size={16}/>Back to openings</button><span>{score} correct</span></div></div>
  <section className="card drill-panel idea-test" key={index}>
  <span className="eyebrow"><Lightbulb size={16}/>Test the plan</span><h2><AnalysisText text={text} fen={b.fen()}/></h2>
@@ -64,7 +65,7 @@ export function IdeaTest({c,exit}){
   const peek=()=>point(quizArrows(b.fen(),label))
   return <button key={i} className={'idea-option '+(choice===null?'':i===answer?'yes':i===choice?'no':'')} onPointerEnter={peek} onPointerLeave={()=>point(null)} onFocus={peek} onBlur={()=>point(null)} aria-disabled={choice!==null} onClick={()=>{if(choice!==null)return;point(null);pick(i);if(i===answer)tally(score+1)}}><b>{'ABC'[i]}</b><span className="grow">{label}</span>{i===answer&&choice!==null&&<Check size={16}/>}</button>
  })}
- {choice!==null?<><div className="move-idea"><Lightbulb size={16}/><p><AnalysisText text={why} fen={b.fen()} moves={line.moves.slice(n,n+5)}/></p></div>
+ {choice!==null?<><CustomLine replay={replay} ready={!!attempt||!!view}/><div className="move-idea"><Lightbulb size={16}/><p><AnalysisText text={why} fen={b.fen()} moves={line.moves.slice(n,n+5)}/></p></div>
  <Why fen={b.fen()} line={line.moves.slice(n,n+5)} title="Course move" peek={replay.peek} note={line.notes?.[n+1]}/>
  <Walk replay={replay} fen={b.fen()} moves={line.moves.slice(n,n+5)} label="See it on the board" notes={line.notes} initial={n}/>
  <button className="primary" onClick={next}>{index+1<questions.length?'Next idea':'Finish · '+score+' / '+questions.length}<ArrowRight size={16}/></button></>:<button className="secondary" onClick={()=>{play('');pick(-1);point(null)}}>Show the move and why</button>}
