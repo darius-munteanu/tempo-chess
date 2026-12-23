@@ -1,39 +1,40 @@
 # Tempo Chess
 
-Tempo downloads your public Chess.com games, reviews them with Stockfish on your own computer, and turns your mistakes into practice.
+Free analysis for your Chess.com games. Tempo reviews every game with Stockfish on your own PC, then helps you practise the moves you got wrong.
 
 ## Install
 
-1. Download **Tempo-Setup** from the Releases page and run it. It needs 64-bit Windows 10 or 11, but no administrator rights.
+1. Download **Tempo-Setup** from the [latest release](https://github.com/darius-munteanu/tempo-public/releases/latest) and run it. It needs 64-bit Windows 10 or 11.
 2. Open **Tempo Chess** from the Start menu.
-3. Enter your Chess.com username. No password is needed. You can also continue without an account and import PGN files.
+3. Enter your Chess.com username. No password needed.
 
-Windows may show "Windows protected your PC" because the installer is not code-signed yet. Compare its SHA-256 checksum with the one in the release notes, then choose **More info → Run anyway**.
+Windows may say "Windows protected your PC" because the installer isn't signed. Choose **More info → Run anyway**.
 
-The first review of a large archive can take hours. You can use Tempo while it runs, and it continues from where it stopped.
+Your first review can take a while if you have a lot of games. You can use the app while it runs.
 
 ## What it does
 
-- **Game review** grades every move, compares the lines on the board and lets you retry key decisions.
-- **My patterns** finds opening positions and setups you reach repeatedly, and the themes that cost you the most.
-- **Mistakes** lists every graded error with filters, and trains them in sets.
-- **Openings** has nine short courses, an explorer, your own saved lines and Lichess study import.
-- **Practice** schedules spaced repetition from your games and includes 11,923 Lichess puzzles.
-- **Games** syncs automatically about every 30 seconds while Tempo runs. Chess.com can take a while to publish a finished game.
+![A game review in Tempo, with the board, key moves and accuracy](docs/review.png)
 
-Press **Ctrl+K** to find a game or page. Closing the window leaves Tempo running in the background. To stop it, select your initials, then **Shut down local server**. You can switch Chess.com accounts in the same place. Each account keeps separate games and history.
+- **Free game analysis.** Every move is graded, from Brilliant to Blunder, with accuracy scores and the better move explained.
+- **Puzzles from your own games.** Go back to real positions you played and find the move you missed.
+- **Mistake practice.** See all your mistakes in one place and drill them. The ones you get wrong come back later.
+- **Openings.** Learn openings with short lessons, see how you do in each one, and practise the lines you play.
+- **Lichess integration.** Import Lichess studies, look up moves in the Lichess opening explorer, and solve over 11,000 Lichess puzzles.
+
+New games are added automatically while Tempo is running. You can also import PGN files.
+
+## AI coach
+
+Every game review has an **AI coach** tab where you can talk through your moves. Ask why a move was bad, or what would have happened if you'd played something else.
+
+It works straight away using Stockfish's notes. For better answers, click your initials in the top right and choose **Install AI coach**. This is a 2.5 GB download that runs on your PC.
 
 ## Privacy
 
-Games, analysis and training history stay in `%LOCALAPPDATA%\TempoChess`. The server only accepts connections from your own computer. Tempo contacts Chess.com to fetch public games. It contacts Lichess only when you import a study, sign in or use the live explorer. If you install the AI coach, it downloads from GitHub and Hugging Face. There is no telemetry.
+Your games and practice history stay on your PC, in `%LOCALAPPDATA%\TempoChess`. There is no tracking. Tempo only goes online to get your games from Chess.com, use Lichess features, or download the AI coach.
 
-## How scores work
-
-Move accuracy uses the [Lichess win-chance formula](https://lichess.org/page/accuracy). A drop of 5 points is an inaccuracy, 10 is a mistake or missed win, and 20 is a blunder. The rating estimate is only an illustration. Scores will differ from Chess.com's.
-
-## Optional AI coach
-
-The coach works straight away using Stockfish's notes. To let a local model choose the most useful notes, select your initials, then **Install AI coach**. Tempo downloads about 2.5 GB: [Qwen3 4B Instruct 2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) and [llama.cpp](https://github.com/ggml-org/llama.cpp). It runs on your computer, using an NVIDIA, AMD or Intel graphics card if possible and the processor otherwise. You can pause, resume or remove it in the same place.
+Closing the window leaves Tempo running in the background. To stop it, click your initials and choose **Shut down local server**.
 
 ## Build from source
 
