@@ -1,6 +1,8 @@
 """Serial, incremental downloads of finished games from the Chess.com PubAPI."""
-import datetime, json, os, re, time
+import base64, datetime, json, os, re, time
+from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,6 +66,34 @@ def find_player(name):
     if r.status_code == 404: return None
     r.raise_for_status()
     return r.json()['username']
+
+def picture(url):
+    """Return a profile picture as a data URL, so the page never contacts another site."""
+    parts = urlsplit(url or '')
+    if parts.scheme != 'https' or parts.hostname != 'images.chesscomfiles.com': return ''
+    try:
+        with requests.get(url, headers={'User-Agent':AGENT}, timeout=(4,6), stream=True, allow_redirects=False) as r:
+            kind = r.headers.get('Content-Type','').split(';')[0]
+            if r.status_code != 200 or kind not in ('image/jpeg','image/png','image/gif','image/webp'): return ''
+            data = r.raw.read(1_000_001, decode_content=True)
+            return '' if len(data) > 1_000_000 else f'data:{kind};base64,'+base64.b64encode(data).decode()
+    except requests.RequestException: return ''
+
+@lru_cache(maxsize=64)
+def preview(name):
+    """Public details that help someone recognise their account. None if there is no such player."""
+    root = 'https://api.chess.com/pub/player/'+name
+    r = requests.get(root, headers={'User-Agent':AGENT}, timeout=(4,8))
+    if r.status_code == 404: return None
+    r.raise_for_status()
+    player = r.json()
+    ratings = {}
+    try:
+        stats = requests.get(root+'/stats', headers={'User-Agent':AGENT}, timeout=(4,8)).json()
+        ratings = {k:stats['chess_'+k]['last']['rating'] for k in ('rapid','blitz','bullet') if stats.get('chess_'+k,{}).get('last')}
+    except (requests.RequestException, ValueError, KeyError, TypeError): pass
+    return dict(user=player['username'], url=player.get('url',''), online=player.get('last_online',0),
+        ratings=ratings, picture=picture(player.get('avatar')))
 
 def save_user(name):
     write(CONFIG, json.dumps({'user': name.lower()}))

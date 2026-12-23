@@ -373,3 +373,8 @@ button.inline-move[data-notation]:is(:hover,:focus-visible,.hot){color:#161615;b
 .coach-install{display:flex;align-items:center;gap:7px;height:34px;padding:0 12px;border:1px solid #ffcb5966;border-radius:9px;color:#ffcb59;font-size:13px;font-weight:600;white-space:nowrap}
 .coach-install:hover{background:#ffcb591a}
 @media(max-width:1240px){.coach-install span{display:none}.coach-install{padding:0 9px}}
+.player-match{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:10px 12px;border:1px solid #ffffff1f;border-radius:10px;background:#ffffff0a;text-align:left}
+.player-match:hover,.player-match:focus-visible{border-color:#ffcb59;background:#ffcb5914}
+.player-match img{border-radius:9px;object-fit:cover}
+.player-match b,.player-match small{display:block}
+.player-match small{color:#a7aab2}

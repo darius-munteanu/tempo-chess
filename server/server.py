@@ -7,7 +7,7 @@ import library, engine, study, training, coach, coach_setup, sync, chess, setups
 from library import ROOT, DATA,key,USER
 
 PORT=8771
-VERSION='1.2.0'
+VERSION='1.3.0'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -386,6 +386,13 @@ def export(gid:str):
     return PlainTextResponse(get(gid)['pgn'],headers={'Content-Disposition':f'attachment; filename="tempo-{gid}.pgn"'})
 @app.get('/api/ping')
 def ping():return "tempo"
+@app.get('/api/player/{name}')
+def player(name:str):
+    """Look up an exact username. Chess.com's public API has no partial search."""
+    if not sync.USERNAME.fullmatch(name):raise HTTPException(400,'Enter a Chess.com username, without a link.')
+    try:found=sync.preview(name.lower())
+    except Exception:raise HTTPException(503,'Could not reach Chess.com.')
+    return found or {}
 @app.post('/api/setup')
 def setup(data:dict):
     """Choose an account, then restart so every module opens that account's data."""

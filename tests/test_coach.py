@@ -92,4 +92,28 @@ class Account(unittest.TestCase):
             self.assertEqual(server.setup({}),'')
             self.assertEqual(spawn.call_count,2)
 
+class PlayerLookup(unittest.TestCase):
+    def reply(self,status=200,data=None,kind='application/json',raw=b''):
+        from unittest.mock import MagicMock
+        r=MagicMock(status_code=status,headers={'Content-Type':kind})
+        r.json.return_value=data;r.raw.read.return_value=raw;r.__enter__.return_value=r
+        return r
+
+    def test_preview(self):
+        sync.preview.cache_clear()
+        avatar='https://images.chesscomfiles.com/a.png'
+        replies=[self.reply(data=dict(username='SomePlayer',avatar=avatar,last_online=5)),
+                 self.reply(data=dict(chess_rapid=dict(last=dict(rating=900)))),self.reply(kind='image/png',raw=b'png')]
+        with patch.object(sync.requests,'get',side_effect=replies):p=server.player('SomePlayer')
+        self.assertEqual((p['user'],p['ratings'],p['picture']),('SomePlayer',{'rapid':900},'data:image/png;base64,cG5n'))
+        with patch.object(sync.requests,'get',return_value=self.reply(404)):self.assertEqual(server.player('missing1'),{})
+
+    def test_picture_only_comes_from_chesscom(self):
+        with patch.object(sync.requests,'get') as get:
+            for url in (None,'http://images.chesscomfiles.com/a.png','https://example.com/a.png','https://images.chesscomfiles.com@example.com/a.png'):
+                self.assertEqual(sync.picture(url),'')
+            get.assert_not_called()
+            get.return_value=self.reply(kind='text/html',raw=b'<p>')
+            self.assertEqual(sync.picture('https://images.chesscomfiles.com/a.png'),'')
+
 if __name__=='__main__':unittest.main()

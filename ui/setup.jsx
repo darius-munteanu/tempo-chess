@@ -1,6 +1,6 @@
-import React,{useState} from 'react'
+import React,{useEffect,useState} from 'react'
 import {ArrowRight,Download,LoaderCircle} from 'lucide-react'
-import {api} from './ui'
+import {api,Avatar,fmtDate} from './ui'
 
 // Changing account restarts the local server, so wait until the new one answers.
 async function choose(user){
@@ -12,16 +12,42 @@ async function choose(user){
  }
  throw Error('Tempo did not restart. Open it again from the Start menu.')
 }
+// Accept a pasted profile link as well as a plain username.
+const clean=text=>text.trim().replace(/^(?:https?:\/\/)?(?:www\.)?chess\.com\/(?:member|players?)\//i,'').replace(/[\/?#].*$/,'')
+function usePlayer(name){
+ const [state,set]=useState({})
+ useEffect(()=>{
+   if(!/^[\w-]{3,25}$/.test(name))return
+   let live=true
+   // Wait for a pause in typing. If the lookup fails, the button still works.
+   const timer=setTimeout(()=>{
+     set({name,loading:true})
+     api('player/'+name).then(p=>{if(live)set({name,player:p.user?p:null,missing:!p.user})}).catch(()=>{if(live)set({name})})
+   },400)
+   return()=>{live=false;clearTimeout(timer)}
+ },[name])
+ return state.name===name?state:{}
+}
+function Player({p,pick,disabled}){
+ const ratings=Object.entries(p.ratings).map(([k,v])=>k[0].toUpperCase()+k.slice(1)+' '+v).join(' · ')
+ return <button type="button" className="player-match" disabled={disabled} onClick={()=>pick(p.user)}>
+ {p.picture?<img src={p.picture} alt="" width="44" height="44"/>:<Avatar name={p.user}/>}
+ <span className="grow"><b>{p.user}</b><small>{ratings||'No ratings yet'}</small>{p.online>0&&<small>Last online {fmtDate(p.online)}</small>}</span><ArrowRight size={17}/></button>
+}
 export function Setup({first=false,current=''}){
  const [name,set]=useState(current),[busy,wait]=useState(false),[err,fail]=useState('')
+ const typed=clean(name),same=typed.toLowerCase()===current
+ const {player,missing,loading}=usePlayer(same?'':typed)
  async function save(user){
    wait(true);fail('')
    try{await choose(user)}catch(e){fail(e.message);wait(false)}
  }
- const form=<form className="setup-form" onSubmit={e=>{e.preventDefault();save(name.trim())}}>
+ const form=<form className="setup-form" onSubmit={e=>{e.preventDefault();save(typed)}}>
  <label htmlFor="chesscom-name">Chess.com username</label>
- <div className="row"><input id="chesscom-name" type="text" autoComplete="off" spellCheck={false} maxLength={25} autoFocus={first} disabled={busy} value={name} onChange={e=>set(e.target.value)}/>
- <button className={first?'primary':'secondary'} disabled={busy||!name.trim()||name.trim().toLowerCase()===current}>{busy?<LoaderCircle className="spin" size={16}/>:first?'Import my games':'Switch'}{first&&!busy&&<ArrowRight size={16}/>}</button></div>
+ <div className="row"><input id="chesscom-name" type="text" autoComplete="off" spellCheck={false} maxLength={80} aria-describedby="player-result" autoFocus={first} disabled={busy} value={name} onChange={e=>{set(e.target.value);fail('')}}/>
+ <button className={first?'primary':'secondary'} disabled={busy||!typed||same}>{busy?<LoaderCircle className="spin" size={16}/>:first?'Import my games':'Switch'}{first&&!busy&&<ArrowRight size={16}/>}</button></div>
+ <div id="player-result" aria-live="polite">
+ {player?<Player p={player} pick={save} disabled={busy}/>:loading?<p>Looking for {typed}…</p>:missing&&!err&&<p>No player called {typed}. Check the spelling.</p>}</div>
  {err&&<p role="alert" className="negative">{err}</p>}
  {busy&&<p role="status">Setting up your workspace…</p>}
  </form>

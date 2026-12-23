@@ -1,6 +1,6 @@
 {
   "name": "tempo-chess",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Local Chess.com game review and training with Stockfish",
   "scripts": {
     "build": "vite build",
