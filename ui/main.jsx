@@ -2,7 +2,7 @@ import {PreviewScope} from './preview'
 import {Latest} from './familiar'
 import React,{useEffect,useState,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {RefreshCw,ChevronDown,ChevronRight,Upload,Search,ArrowRight,Clock,FileUp,RotateCcw,Sparkles} from 'lucide-react'
+import {RefreshCw,ChevronDown,ChevronRight,Upload,Search,ArrowRight,Clock,FileUp,RotateCcw} from 'lucide-react'
 import {api,useData,Avatar,me,FilterKind,pct,Loading,fmtDate,Dot,opp,sideName,Modal,Seg,result,tc} from './ui'
 import {Review} from './review'
 import {Setup,CoachSetup} from './setup'
@@ -150,7 +150,7 @@ function App(){
    }catch(e){toast(e.message)}
  }
  const timer=useRef(),poll=useRef()
- const [off,offline]=useState(false),[startingCoach,startCoach]=useState(false)
+ const [off,offline]=useState(false),[updating,startUpdate]=useState(false)
  const toast=m=>{clearTimeout(timer.current);say(m);timer.current=setTimeout(()=>say(''),4200)}
  const update=()=>api('status').then(set).catch(()=>toast('Tempo is offline. Restart the local server.'))
  useEffect(()=>{
@@ -192,7 +192,7 @@ function App(){
  },[games,start])
  useEffect(()=>{
    const title=pages.find(([p])=>page===p)?.[2]
-   document.title=title+' · Tempo'
+   document.title=title+' · Tempo Chess'
  },[page])
  function go(p,options={}){
    const lastReview=history.state?.review||start
@@ -250,24 +250,21 @@ function App(){
  me.name=status.user
  const account=status.user||'Guest'
  const coachSetup=status.coachSetup
- // Hide the button as soon as it is pressed. It returns only if the download stops early.
- const offerCoach=!coachSetup.installed&&!coachSetup.step&&!startingCoach
- async function installCoach(){
-   startCoach(true)
-   try{await api('coach/install',{});await update();toast('Downloading the AI coach. You can keep using Tempo.')}
-   catch(e){toast(e.message)}finally{startCoach(false)}
+ async function updateApp(){
+   startUpdate(true)
+   try{await api('update',{})}catch(e){toast(e.message);startUpdate(false)}
  }
  const props={go,status,open,train,toast,update,sync,watch,getGame,exploreGame}
  const ready=data.find(g=>g.id===(status.ready||arrival))
  const dismissGame=()=>status.ready?watch({cancel:true}):announce(null)
  const work=status.sync||status.analysis
+ const activity=status.sync?'Syncing':status.watch?'Waiting for your game':coachSetup.step?'Downloading AI coach '+Math.floor(100*coachSetup.done/coachSetup.total)+'%':status.analysis?'Reviewing your games':''
  return <>
  <header><div className="nav"><button className="brand" onClick={()=>go('review')}><img src="/tempo.svg" alt=""/>Tempo</button>
- <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,I,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>k==='play'&&status.user&&(status.playing||hasButton())?location.assign(status.game_url||chessUrl):go(k)}><I size={18} strokeWidth={1.9}/>{name}</button>)}</nav>
- <div className="profile"><button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={17}/><kbd>Ctrl K</kbd></button>
- <button className="engine-status" onClick={()=>modal(true)}><i className={work||coachSetup.step?'working':''}/>{status.sync?'Syncing':status.watch?'Waiting for game':coachSetup.step?'AI coach '+Math.floor(100*coachSetup.done/coachSetup.total)+'%':status.analysis?'Reviewing':'Stockfish 19'}</button>
- {offerCoach&&<button className="coach-install" title="A 2.5 GB download that runs on this computer" onClick={installCoach}><Sparkles size={15}/><span>{coachSetup.partial?'Resume AI coach':'Install AI coach'}</span></button>}
- <button className="profile-btn" title="Local settings" aria-label="Local settings" onClick={()=>modal(true)}><Avatar name={account}/><ChevronDown size={14}/></button></div>
+ <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>k==='play'&&status.user&&(status.playing||hasButton())?location.assign(status.game_url||chessUrl):go(k)}>{name}</button>)}</nav>
+ <div className="profile">{status.update.ready&&<button className="update-ready" disabled={updating} title={'Version '+status.update.ready+' is downloaded. Tempo will close and open again.'} onClick={updateApp}>{updating?'Updating…':'Update ready'}</button>}
+ <button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={18}/></button>
+ <button className="profile-btn" title={'Settings'+(activity&&' · '+activity)} aria-label={'Settings'+(activity&&'. '+activity)} onClick={()=>modal(true)}><Avatar name={account}/>{activity&&<i/>}</button></div>
  </div></header>
  {ready&&!(page==='review'&&start.gid===ready.id)&&<aside className="ready-game" role="status"><button onClick={()=>{dismissGame();open(ready.id)}}>Review game vs {ready[opp(ready.side)]}<ArrowRight size={17}/></button><button aria-label="Dismiss game notice" onClick={dismissGame}>×</button></aside>}
  {status.error&&<div className="warn">{status.error}</div>}
@@ -279,7 +276,7 @@ function App(){
  {page==='openings'&&<Openings {...props} entry={entry}/>}
  {(page==='practice'||page==='patterns')&&(queue?<Session queue={queue} done={endSession} fromLab={fromLab} returnToGame={history.state?.from==='review'?()=>go('review',{review:{...history.state.lastReview,guided:false}}):null} {...props}/>:<Practice {...props} go={go} patterns={page==='patterns'}/>)}
  {(page==='games'||(page==='review'&&!start.gid))&&<Games {...props} data={data}/>}
- <CoachDock {...{status}} chat={chat} setChat={setChat}/>
+ <CoachDock {...{status,update,toast}} chat={chat} setChat={setChat}/>
  </PreviewScope>
  {finder&&<QuickFind data={data} close={()=>find(false)} {...{go,open,getGame}} archive={q=>go('games',{archive:{q}})}/>}
  {info&&<Modal title="Local workspace" close={()=>modal(false)}>
@@ -293,7 +290,7 @@ function App(){
  <details><summary>How scores work</summary><p>Move accuracy uses the Lichess win chance formula. The game score is the mean of those moves. Grades use our own cutoffs, with estimates of rating based on accuracy and starting rating. These scores do not reproduce any site’s ratings. Conversion covers positions above 75% win chance. Tactics covers large gaps between the top two choices in competitive positions.</p></details>
  <p>Ctrl+K opens Quick find. Use ← and → to step through moves. Tab onto the board to explore with arrow keys and Enter, or click or drag a piece. Esc cancels a selection or leaves a variation.</p>
  <button className="secondary" onClick={async()=>{await api('stop',{});clearInterval(poll.current);offline(true)}}>Shut down local server</button>
- <p><small>Tempo {status.app}</small></p>
+ <p><small>Tempo Chess {status.app}{status.update.ready&&' · '+status.update.ready+' is ready to install'}</small></p>
  </Modal>}
  {message&&!(ready&&message.startsWith('Checking game '))&&<div className="toast" role="status">{message}</div>}
  </>

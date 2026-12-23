@@ -1,6 +1,6 @@
 # Tempo Chess
 
-Free analysis for your Chess.com games. Tempo reviews every game with Stockfish on your own PC, then helps you practise the moves you got wrong.
+Free all-in-one app for chess improvement: free analysis, opening study and puzzles based on your mistakes. Integrates with Chess.com and Lichess.
 
 ## Install
 
@@ -11,6 +11,8 @@ Free analysis for your Chess.com games. Tempo reviews every game with Stockfish 
 Windows may say "Windows protected your PC" because the installer isn't signed. Choose **More info → Run anyway**.
 
 Your first review can take a while if you have a lot of games. You can use the app while it runs.
+
+Updates download in the background. When **Update ready** appears at the top, click it and Tempo reopens on the new version.
 
 ## What it does
 
@@ -40,11 +42,11 @@ New games appear within seconds of finishing while Tempo is open. You can also i
 
 Press **Ask the coach** on any board to talk through the position. Ask what to do next, what your opponent is threatening, or "what if I play Nf3?". Game reviews also have an **AI coach** tab for talking through the moves you played.
 
-It works straight away using Stockfish's notes. For better answers, click **Install AI coach** in the top right. This is a 2.5 GB download that runs on your PC.
+It works straight away using Stockfish's notes. For better answers, open **Ask the coach** and click **Install AI coach**. This is a 2.5 GB download that runs on your PC.
 
 ## Privacy
 
-Your games and practice history stay on your PC, in `%LOCALAPPDATA%\TempoChess`. There is no tracking. Tempo only goes online to get your games from Chess.com, use Lichess features, or download the AI coach.
+Your games and practice history stay on your PC, in `%LOCALAPPDATA%\TempoChess`. There is no tracking. Tempo only goes online to get your games from Chess.com, use Lichess features, check GitHub for updates, or download the AI coach.
 
 Tempo has its own Microsoft Edge window, so your Chess.com login there is separate from your normal browser. Tempo never sees your password.
 

@@ -5,7 +5,7 @@ import window
 from paths import CONFIG, DATA, PORT, ROOT
 
 HANDOFF=DATA/'handoff.json'
-SPLASH='''<!doctype html><html lang="en"><meta charset="utf-8"><title>Tempo</title><link rel="icon" href="/chess-icon.svg">
+SPLASH='''<!doctype html><html lang="en"><meta charset="utf-8"><title>Tempo Chess</title><link rel="icon" href="/chess-icon.svg">
 <style>html{background:#111214;color:#a5a9b2;font:500 15px Inter,Segoe UI,sans-serif}body{margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:22px}
 img{width:88px;animation:rise .5s ease-out both}p{margin:0}i{width:150px;height:3px;border-radius:3px;background:#2b2e34;overflow:hidden}i::after{content:'';display:block;width:40%;height:100%;border-radius:3px;background:#ffcb59;animation:run 1.1s ease-in-out infinite}
 @keyframes run{from{transform:translateX(-100%)}to{transform:translateX(250%)}}@keyframes rise{from{opacity:0;transform:translateY(8px)}}@media(prefers-reduced-motion:reduce){img,i::after{animation:none}}</style>

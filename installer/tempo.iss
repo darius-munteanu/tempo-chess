@@ -47,6 +47,8 @@ Name: "{autodesktop}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Paramet
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Tempo Chess}"; Flags: nowait postinstall skipifsilent
+; Updates started from inside Tempo open it again.
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; Flags: nowait; Check: IsUpdate
 
 [UninstallRun]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\stop.py"""; RunOnceId: "StopServer"; Flags: waituntilterminated
@@ -58,6 +60,11 @@ Type: filesandordirs; Name: "{app}\packages"
 Type: filesandordirs; Name: "{app}\python"
 
 [Code]
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
 procedure StopServer(Script: String);
 var
   Code: Integer;

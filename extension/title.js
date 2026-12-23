@@ -2,7 +2,7 @@
 // Ordinary browser tabs are left alone.
 (()=>{
  if(!matchMedia('(display-mode: standalone)').matches)return
- const TITLE='Playing on Chess.com · Tempo',ICON=chrome.runtime.getURL('icon.svg')
+ const TITLE='Playing on Chess.com · Tempo Chess',ICON=chrome.runtime.getURL('icon.svg')
  let mine
  function apply(){
   if(!document.head)return

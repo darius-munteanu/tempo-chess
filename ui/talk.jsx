@@ -18,7 +18,7 @@ export function useShownPosition(id,fen,flip,quiz,off){
 }
 const subscribe=f=>{listeners.add(f);return()=>listeners.delete(f)}
 
-export function CoachDock({chat,setChat,status}){
+export function CoachDock({chat,setChat,status,update,toast}){
  const at=useSyncExternalStore(subscribe,()=>shown)
  const {open=false,msgs=[],draft='',busy=false}=chat
  const edit=patch=>setChat(c=>({...c,...(typeof patch==='function'?patch(c):patch)}))
@@ -29,6 +29,8 @@ export function CoachDock({chat,setChat,status}){
  if(status.playing&&status.game_url)return <a className="coach-open return-game" href={status.game_url}><Swords size={18}/>Return to game</a>
  if(!at&&!open)return null
  if(!open)return <button className="coach-open" onClick={()=>edit({open:true})}><MessageCircle size={18}/>Ask the coach</button>
+ const c=status.coachSetup
+ async function install(){try{await api('coach/install',{});await update()}catch(e){toast(e.message)}}
  const mine=at?.flip?'b':'w',turn=at?.fen.split(' ')[1]
  const blocked=!('playing' in status)?'Restart Tempo to turn on the coach.'
   :status.playing?'You have a game in progress on Chess.com. The coach is back as soon as it ends.'
@@ -50,6 +52,7 @@ export function CoachDock({chat,setChat,status}){
  return <aside className="coach-dock card" aria-label="Coach chat" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();edit({open:false})}}}>
  <div className="line"><div><h3>Coach</h3><small>{at&&!blocked?'Talking about the board on screen · '+sideName(turn)+' to move':'Talk through any position'}</small></div>
  <div className="row">{msgs.length>0&&<button className="icon" aria-label="Clear chat" title="Clear chat" disabled={busy} onClick={()=>edit({msgs:[]})}><RotateCcw size={16}/></button>}<button className="icon" aria-label="Close coach" onClick={()=>edit({open:false})}><X size={19}/></button></div></div>
+ {!c.installed&&<div className="dock-install">{c.step?<><span>{c.step}…</span><progress aria-label="Coach download" max={c.total} value={c.done}/></>:<><span>Get fuller answers. {(c.total/1e9).toFixed(1)} GB, runs on your PC.</span><button className="link gold" onClick={install}>{c.partial?'Resume AI coach':'Install AI coach'}</button></>}</div>}
  <div className="dock-log" ref={log} role="log" aria-label="Conversation with the coach">
  {msgs.map((m,i)=><React.Fragment key={i}>{i>0&&m.fen!==msgs[i-1].fen&&<div className="dock-break">New position</div>}
  <div className={'bubble '+m.role}>{m.role==='user'||m.failed?m.content:<AnalysisText text={m.content} fen={m.fen}/>}{m.fallback&&<small>{status.coachSetup.installed?'Straight from Stockfish. The coach’s wording did not pass the board check.':'Stockfish’s notes. Install the AI coach for fuller answers.'}</small>}</div></React.Fragment>)}

@@ -9,13 +9,13 @@ from fastapi.responses import FileResponse,JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 import live
-import chat, window
+import chat, update, window
 import library, engine, study, training, coach, coach_setup, sync, chess, setups
 from library import ROOT, DATA,key,USER
 
 from paths import PORT
 
-VERSION='1.4.0'
+VERSION='1.5.0'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -246,7 +246,7 @@ def state():
     active=current_watch()
     return dict({**status,'build':BUILD,'playing':game_on(),'game_url':'https://www.chess.com'+playing['path'] if game_on() else '','extension':str(engine.ROOT/'extension'),'interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
       watch={k:active[k] for k in ('gid','tc','until')} if active else None,
-      jobs=jobs.copy(),last=last_sync(),coach=coach.device if coach.available() else '',coachSetup=coach_setup.status(),user=USER,setup=not sync.SETUP_DONE,app=VERSION,
+      jobs=jobs.copy(),last=last_sync(),coach=coach.device if coach.available() else '',coachSetup=coach_setup.status(),update=update.status(),user=USER,setup=not sync.SETUP_DONE,app=VERSION,
       reviewed=sum(r is not None for r in grades.values()),total=len(games),excluded=excluded)
 @app.get('/api/games')
 def listing():
@@ -502,6 +502,11 @@ def coach_action(action:str):
         if not (coach_setup.begin if action=='install' else coach_setup.remove)():raise HTTPException(409,'Coach setup is already running.')
     else:raise HTTPException(404,'Unknown action')
     return True
+@app.post('/api/update')
+def install_update():
+    if game_on():raise HTTPException(409,'Finish your game first, then update.')
+    if not update.install():raise HTTPException(409,'The update is no longer available. Tempo will download it again.')
+    return True
 @app.post('/api/stop')
 def shutdown():
     stop.set()
@@ -561,6 +566,7 @@ def main(sock,splash,opener,argv=sys.argv):
     bg(analysis_loop)
     bg(sync_loop)
     bg(live_loop)
+    bg(update.loop,VERSION,stop)
     bg(window_loop,opener)
     service=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=PORT,access_log=False))
     if not opener and ('--open' in argv or '--app' in argv):
