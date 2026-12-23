@@ -5,7 +5,7 @@ import {createRoot} from 'react-dom/client'
 import {RefreshCw,ChevronDown,ChevronRight,Upload,Search,ArrowRight,Clock,FileUp,RotateCcw} from 'lucide-react'
 import {api,useData,Avatar,me,FilterKind,pct,Loading,fmtDate,Dot,opp,sideName,Modal,Seg,result,tc} from './ui'
 import {Review} from './review'
-import {Setup} from './setup'
+import {Setup,CoachSetup} from './setup'
 import {Deep} from './deep'
 import {Practice,Session} from './practice'
 import {Openings} from './openings'
@@ -273,7 +273,7 @@ function App(){
  {latestGame&&<button className="secondary full" onClick={()=>{modal(false);open(latestGame.id)}}>Latest vs {latestGame[opp(latestGame.side)]} · {new Date(latestGame.ts*1000).toLocaleTimeString('en-GB')} <ArrowRight size={15}/></button>}
  <p>Sync now checks immediately. Chess.com can take time to publish a finished game. Paste its link into Games to check for that game.</p>
  <h3>Analysis</h3><p>Stockfish 19 on CPU. The archive scan uses 22k nodes per position, 180k for frequent openings and recent games, and 520k for deep scans. Evaluations are from White’s perspective.</p>
- <p>{status.coach?'Local AI model · '+status.coach+'. It selects verified coaching notes and releases memory after five idle minutes.':'The coach is using engine notes. A local AI model is optional. See the README to add one.'}</p>
+ <CoachSetup {...{status,update,toast}}/>
  <details><summary>How scores work</summary><p>Move accuracy uses the Lichess win chance formula. The game score is the mean of those moves. Grades use our own cutoffs, with estimates of rating based on accuracy and starting rating. These scores do not reproduce any site’s ratings. Conversion covers positions above 75% win chance. Tactics covers large gaps between the top two choices in competitive positions.</p></details>
  <p>Ctrl+K opens Quick find. Use ← and → to step through moves. Tab onto the board to explore with arrow keys and Enter, or click or drag a piece. Esc cancels a selection or leaves a variation.</p>
  <button className="secondary" onClick={async()=>{await api('stop',{});clearInterval(poll.current);offline(true)}}>Shut down local server</button>

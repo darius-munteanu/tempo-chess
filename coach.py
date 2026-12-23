@@ -4,7 +4,7 @@ from library import DATA
 import time, json, re, threading, subprocess, secrets, requests, socket, atexit
 from collections import Counter
 from study import title, side
-# Optional. See the README for how to add a local model.
+# Optional. coach_setup.py downloads these when the user asks.
 MODEL=DATA/'coach'/'coach.gguf'
 SERVER=DATA/'coach'/'llama'/'llama-server.exe'
 _lock=threading.Lock()
@@ -38,7 +38,8 @@ def launch():
             '--host','127.0.0.1','--port',str(port),'--api-key',secret,'-ngl','auto','-c','4096',
             '-np','1','-t','4','--no-webui','--no-warmup','--log-disable'],
             stdout=log,stderr=log,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-    for _ in range(120):
+    deadline=time.monotonic()+150
+    while time.monotonic()<deadline:
         if _model.poll() is not None:raise RuntimeError('The local coach could not start.')
         try:
             if requests.get(base+'/health',headers=headers,timeout=.5).ok:
@@ -49,6 +50,14 @@ def launch():
     _model.terminate()
     raise TimeoutError('Model loading timed out.')
 
+def verify():
+    """Answer one question during setup. This reports problems early and warms up the graphics card."""
+    try:
+        json.loads(generate(dict(best='Stockfish prefers d4.',reason='It takes the centre.',line='d4 d5 c4.',retry='Cover the line.'),'Why?',[]))
+    except Exception as exc:
+        raise RuntimeError('The coach was downloaded but could not start on this computer. Updating your graphics driver and the Microsoft Visual C++ Redistributable may help. Engine notes still work.') from exc
+    finally:release(True)
+
 def generate(facts,question,history):
     global _used
     with _lock:
@@ -57,7 +66,7 @@ def generate(facts,question,history):
         messages=[dict(role="system",content=system),dict(role="user",content=json.dumps(dict(evidence=facts,conversation=history[-2:],question=question[:500]),ensure_ascii=False))]
         schema=dict(type="object",properties={k:dict(type="string",enum=list(facts)) for k in ["first","second","third"]},required=["first","second","third"],additionalProperties=False)
         try:
-            result=requests.post(base+'/v1/chat/completions',headers=headers,timeout=90,json=dict(messages=messages,temperature=.16,max_tokens=90,response_format={"type":"json_schema","json_schema":{"name":"lesson","schema":schema,"strict":True}},repeat_penalty=1.08,seed=31))
+            result=requests.post(base+'/v1/chat/completions',headers=headers,timeout=180,json=dict(messages=messages,temperature=.16,max_tokens=90,response_format={"type":"json_schema","json_schema":{"name":"lesson","schema":schema,"strict":True}},repeat_penalty=1.08,seed=31))
             result.raise_for_status()
             answer=result.json()
             out=answer['choices'][0]['message']['content'].strip().replace("**","")

@@ -64,6 +64,6 @@ end;
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
   if (Step = usPostUninstall) and DirExists(ExpandConstant('{localappdata}\TempoChess')) then
-    if SuppressibleMsgBox('Also delete your downloaded games and training history?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+    if SuppressibleMsgBox('Also delete your downloaded games, training history and AI coach?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
       DelTree(ExpandConstant('{localappdata}\TempoChess'), True, True, True);
 end;

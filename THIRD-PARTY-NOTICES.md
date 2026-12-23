@@ -13,4 +13,6 @@ Tempo Chess is licensed under GPL-3.0-or-later (see LICENSE). It includes or use
 | [Chessnut pieces](https://github.com/LexLuengas/chessnut-pieces) by Alexis Luengas | Apache-2.0 |
 | [Lichess opening names](https://github.com/lichess-org/chess-openings), [games and puzzles](https://database.lichess.org/) | CC0 |
 
+The optional AI coach is downloaded separately, only when you ask for it: [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3 4B Instruct 2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) (Apache-2.0).
+
 Tempo Chess is independent and is not affiliated with or endorsed by Chess.com or Lichess.

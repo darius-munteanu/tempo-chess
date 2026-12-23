@@ -368,3 +368,5 @@ button.inline-move[data-notation]:is(:hover,:focus-visible,.hot){color:#161615;b
 .setup-form .row{flex-wrap:nowrap}
 .setup-form input{flex:1;min-width:0}
 .setup .setup-form{width:100%;max-width:420px;margin:20px auto}
+.coach-setup{margin:20px 0}
+.coach-setup progress{width:100%;margin-bottom:12px}

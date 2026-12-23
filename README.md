@@ -25,7 +25,7 @@ Press **Ctrl+K** to find a game or page. Closing the window leaves Tempo running
 
 ## Privacy
 
-Games, analysis and training history stay in `%LOCALAPPDATA%\TempoChess`. The server only accepts connections from your own computer. Tempo contacts Chess.com to fetch public games. It contacts Lichess only when you import a study, sign in or use the live explorer. There is no telemetry.
+Games, analysis and training history stay in `%LOCALAPPDATA%\TempoChess`. The server only accepts connections from your own computer. Tempo contacts Chess.com to fetch public games. It contacts Lichess only when you import a study, sign in or use the live explorer. If you install the AI coach, it downloads from GitHub and Hugging Face. There is no telemetry.
 
 ## How scores work
 
@@ -33,10 +33,7 @@ Move accuracy uses the [Lichess win-chance formula](https://lichess.org/page/acc
 
 ## Optional AI coach
 
-The coach works without a model by using engine notes. To let a local model choose which notes to show, create `%LOCALAPPDATA%\TempoChess\coach` and add:
-
-- `coach.gguf`, a chat model such as [Qwen3 4B Instruct 2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF)
-- `llama\llama-server.exe` and its DLLs, from a [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases)
+The coach works straight away using Stockfish's notes. To let a local model choose the most useful notes, select your initials, then **Install AI coach**. Tempo downloads about 2.5 GB: [Qwen3 4B Instruct 2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) and [llama.cpp](https://github.com/ggml-org/llama.cpp). It runs on your computer, using an NVIDIA, AMD or Intel graphics card if possible and the processor otherwise. You can pause, resume or remove it in the same place.
 
 ## Build from source
 

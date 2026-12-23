@@ -3,11 +3,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse,JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
-import library, engine, study, training, coach, sync, chess, setups
+import library, engine, study, training, coach, coach_setup, sync, chess, setups
 from library import ROOT, DATA,key,USER
 
 PORT=8771
-VERSION='1.0.0'
+VERSION='1.1.0'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -192,7 +192,7 @@ def state():
     active=current_watch()
     return dict({**status,'interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
       watch={k:active[k] for k in ('gid','tc','until')} if active else None,
-      jobs=jobs.copy(),last=last_sync(),coach=coach.device if coach.available() else '',user=USER,setup=not sync.SETUP_DONE,app=VERSION,
+      jobs=jobs.copy(),last=last_sync(),coach=coach.device if coach.available() else '',coachSetup=coach_setup.status(),user=USER,setup=not sync.SETUP_DONE,app=VERSION,
       reviewed=sum(r is not None for r in grades.values()),total=len(games),excluded=excluded)
 @app.get('/api/games')
 def listing():
@@ -400,6 +400,13 @@ def setup(data:dict):
     subprocess.Popen([sys.executable,str(ROOT/'server.py'),'--replace'],cwd=ROOT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     shutdown()
     return name.lower()
+@app.post('/api/coach/{action}')
+def coach_action(action:str):
+    if action=='cancel':coach_setup.cancel()
+    elif action in ('install','remove'):
+        if not (coach_setup.begin if action=='install' else coach_setup.remove)():raise HTTPException(409,'Coach setup is already running.')
+    else:raise HTTPException(404,'Unknown action')
+    return True
 @app.post('/api/stop')
 def shutdown():
     stop.set()
