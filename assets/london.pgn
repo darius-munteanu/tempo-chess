@@ -1,0 +1,25 @@
+[Event "London System as Black: trade the active bishop"]
+[Result "*"]
+
+{Look for d4 and Bf4. White wants a stable centre and an active bishop outside the pawn chain. Give each of your pieces a job before choosing a pawn structure.}
+1. d4 {White controls e5 and c5.} e6 {You keep the option of d5 and open a diagonal for the bishop on f8.}
+2. Bf4 {The London clue. White can now play e3 without shutting in this bishop.} Nf6 {Your knight guards e4, controls h5 and can recapture on d5. A knight on e7 would miss these jobs.}
+3. e3 {White reinforces d4.} d5 {Hold the centre and cover e4 a second time.}
+4. Nf3 {The knight supports a jump to e5.} Bd6 {Challenge the bishop before White builds up an attack. Which piece will recapture on d6?}
+5. Bxd6 {White chooses to trade.} cxd6 {The pawn now controls e5 and the c-file is half-open for a rook. The cost is doubled pawns on d5 and d6. A queen recapture gives a different structure.} *
+
+[Event "The bishop retreats"]
+[Result "*"]
+
+{When White keeps the bishop, attack the centre. Trace the line g3-f4-e5-d6 before choosing a trade.}
+1. d4 e6 2. Bf4 Nf6 {The knight guards e4 and h5.} 3. e3 d5 {Claim a share of the centre.}
+4. Nf3 Bd6 {Ask White to trade or retreat.} 5. Bg3 {White keeps the bishop. Taking on g3 can give the h1 rook an open path after hxg3.} O-O {Secure the king. Black has no pawn on g6 for White to attack with h5.}
+6. Bd3 {White aims down the diagonal to h7. Your knight on f6 helps defend that square.} c5 {Attack d4 while White is still uncastled. If White takes, the bishop on d6 can recapture with an active diagonal.} 7. dxc5 Bxc5 {The bishop eyes e3. Next consider developing the b8 knight to c6.} *
+
+[Event "Pressure on d4 first"]
+[Result "*"]
+
+{The same setup can arise in a different order. Challenge the base of the centre before blocking your c-pawn with a knight.}
+1. d4 e6 2. Bf4 Nf6 {Watch the dark squares e4 and h5.} 3. Nf3 d5 {Stop White from building an easy two-pawn centre.}
+4. e3 c5 {Strike at d4 while the c-pawn can advance in one move.} 5. c3 {The pawn holds d4 but takes the c3 square away from White’s knight.} Nc6 {Now both the knight and the pawn press d4.}
+6. Nbd2 {White reinforces e4 and can support a knight on e5.} Bd6 {Offer to trade the f4 bishop and clear f8 for castling. If White retreats, check what an exchange on g3 does to the h-file.} *

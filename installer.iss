@@ -1,0 +1,69 @@
+; Built by build.ps1. Installs for the current user, so no administrator rights are needed.
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+[Setup]
+AppId={{7C0B5B0E-3E0B-4C1C-9B0D-5C1F6E2B7A41}
+AppName=Tempo Chess
+AppVersion={#AppVersion}
+AppPublisher=Tempo Chess contributors
+DefaultDirName={autopf}\Tempo Chess
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+LicenseFile=LICENSE
+OutputDir=build
+OutputBaseFilename=Tempo-Setup-{#AppVersion}
+SetupIconFile=assets\chess.ico
+UninstallDisplayIcon={app}\assets\chess.ico
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+CloseApplications=no
+
+[Tasks]
+Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\packages"
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\dist"
+
+[Files]
+Source: "build\app\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Icons]
+; AppUserModelID must match APP_ID in window.py.
+Name: "{autoprograms}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"
+Name: "{autodesktop}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "TempoChess.Study"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server.py"" --app"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Tempo Chess}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\stop.py"""; RunOnceId: "StopServer"; Flags: waituntilterminated
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\__pycache__"
+Type: filesandordirs; Name: "{app}\packages"
+Type: filesandordirs; Name: "{app}\python"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  { An upgrade cannot replace files while the old server is running. }
+  if FileExists(ExpandConstant('{app}\stop.py')) then
+    Exec(ExpandConstant('{app}\python\pythonw.exe'), '"' + ExpandConstant('{app}\stop.py') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if (Step = usPostUninstall) and DirExists(ExpandConstant('{localappdata}\TempoChess')) then
+    if SuppressibleMsgBox('Also delete your downloaded games and training history?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+      DelTree(ExpandConstant('{localappdata}\TempoChess'), True, True, True);
+end;
