@@ -5,7 +5,7 @@ import {createRoot} from 'react-dom/client'
 import {RefreshCw,ChevronDown,ChevronRight,Upload,Search,ArrowRight,Clock,FileUp,RotateCcw} from 'lucide-react'
 import {api,useData,Avatar,me,FilterKind,pct,Loading,fmtDate,Dot,opp,sideName,Modal,Seg,result,tc} from './ui'
 import {Review} from './review'
-import {Setup,CoachSetup} from './setup'
+import {Setup,CoachSetup,LoggedIn} from './setup'
 import {CoachDock} from './talk'
 import {Notifications} from './notifications'
 import {Play,chessUrl,hasButton} from './play'
@@ -296,4 +296,4 @@ function App(){
  </>
 }
 history.replaceState(history.state,'',location.href.replace('?window=1',''))
-createRoot(document.getElementById('root')).render(<App/>)
+createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).get('login')?<LoggedIn/>:<App/>)

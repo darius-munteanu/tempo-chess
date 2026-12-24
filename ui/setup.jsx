@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {ArrowRight,Download,LoaderCircle} from 'lucide-react'
 import {api,Avatar,fmtDate} from './ui'
+import {hasButton} from './play'
 
 // Changing account restarts the local server, so wait until the new one answers.
 async function choose(user){
@@ -28,6 +29,30 @@ function usePlayer(name){
  },[name])
  return state.name===name?state:{}
 }
+// Works in Tempo's own window, where the extension can see who signed in.
+function Login({disabled,fail}){
+ const [ready,found]=useState(hasButton)
+ useEffect(()=>{
+  if(ready)return
+  const t=setInterval(()=>{if(hasButton())found(true)},300)
+  return()=>clearInterval(t)
+ },[ready])
+ if(!ready)return null
+ return <button type="button" className="secondary full" disabled={disabled} onClick={()=>api('login',{}).then(()=>location.assign('https://www.chess.com/login')).catch(e=>fail(e.message))}>Or log in with Chess.com<ArrowRight size={16}/></button>
+}
+// Chess.com sends the player back here once they have signed in.
+export function LoggedIn(){
+ const [name,set]=useState(''),[err,fail]=useState('')
+ useEffect(()=>{(async()=>{
+   const user=await api('login')
+   if(!user)return location.replace('/')
+   set(user)
+   if((await api('status')).user===user.toLowerCase())return location.replace('/#games')
+   await choose(user)
+ })().catch(e=>fail(e.message))},[])
+ return <main className="page"><div className="finish card setup"><img src="/chess-icon.svg" alt="" width="84" height="84"/><h1>{name?'Welcome, '+name:'Welcome to Tempo'}</h1>
+ {err?<><p role="alert" className="negative">{err}</p><a className="primary" href="/">Try again</a></>:<p role="status">Setting up your workspace…</p>}</div></main>
+}
 function Player({p,pick,disabled}){
  const ratings=Object.entries(p.ratings).map(([k,v])=>k[0].toUpperCase()+k.slice(1)+' '+v).join(' · ')
  return <button type="button" className="player-match" disabled={disabled} onClick={()=>pick(p.user)}>
@@ -48,6 +73,7 @@ export function Setup({first=false,current=''}){
  <button className={first?'primary':'secondary'} disabled={busy||!typed||same}>{busy?<LoaderCircle className="spin" size={16}/>:first?'Import my games':'Switch'}{first&&!busy&&<ArrowRight size={16}/>}</button></div>
  <div id="player-result" aria-live="polite">
  {player?<Player p={player} pick={save} disabled={busy}/>:loading?<p>Looking for {typed}…</p>:missing&&!err&&<p>No player called {typed}. Check the spelling.</p>}</div>
+ <Login disabled={busy} fail={fail}/>
  {err&&<p role="alert" className="negative">{err}</p>}
  {busy&&<p role="status">Setting up your workspace…</p>}
  </form>

@@ -453,8 +453,22 @@ playing=dict(gid='',path='',seen=-1e9,checked=-1e9,mine=False)
 def game_on():
     # The limit only matters if Chess.com stops answering before the game ends.
     return bool(playing['mine'] and time.monotonic()-playing['checked']<1200 and playing['gid'] not in games)
+# "Log in with Chess.com" waits here until the extension sees who signed in.
+login=dict(until=0.0,user='')
+@app.post('/api/login')
+def begin_login():
+    login.update(until=time.monotonic()+900,user='')
+    return True
+@app.get('/api/login')
+def finish_login():
+    user,login['user']=login['user'],''
+    return user
 @app.post('/api/play')
 def play(data:dict):
+    waiting=time.monotonic()<login['until']
+    if waiting and sync.USERNAME.fullmatch(str(data.get('user') or '')):
+        login.update(until=0.0,user=data['user'])
+        return dict(login='done')
     gid=str(data.get('gid') or '')
     if gid and not re.fullmatch(r'\d{5,16}',gid):raise HTTPException(400,'Unknown game')
     path=str(data.get('path') or '')
@@ -466,7 +480,7 @@ def play(data:dict):
     if data.get('ended') and gid:live_wake.set()  # The result is on screen, so look now.
     latest=next((g for g in games.values() if g['kind']!='pgn'),None)
     ready=lambda g:dict(id=g['id'],graded=grades.get(g['id']) is not None)
-    return dict(playing=game_on(),game=ready(games[gid]) if gid in games else None,latest=ready(latest) if latest else None)
+    return dict(playing=game_on(),game=ready(games[gid]) if gid in games else None,latest=ready(latest) if latest else None,login='wait' if waiting else '')
 
 @app.get('/api/pgn/{gid}')
 def export(gid:str):

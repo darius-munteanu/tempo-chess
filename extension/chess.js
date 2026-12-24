@@ -1,5 +1,5 @@
 // A small Tempo button on chess.com. It reads the game ID from the address bar and
-// looks for the Game Review button to stand in for. It never reads the board, and shows no analysis on this page.
+// looks for the Game Review button to stand in for. After "Log in with Chess.com" it also passes on the username. It never reads the board, and shows no analysis on this page.
 (()=>{
  if(globalThis.tempoPlay)return // Already attached to this page.
  globalThis.tempoPlay=true
@@ -21,7 +21,7 @@
  .tab{border-radius:10px 0 0 10px}.tab span,.tab #close{display:none}.tab #main{padding:0 9px 3px 11px}
  </style><div class="box"><button id="main"><svg viewBox="0 0 48 48"><path fill="currentColor" d="M9 43h31l-1-5H11zM9 29l6-1 10-9-1 6-11 10h24l-3-12-7-15-9-6 1 8L5 23z"/></svg><span role="status"></span></button><button id="close" aria-label="Move Tempo button to the side" title="Move to the side">✕</button></div>`
  const box=root.querySelector('.box'),label=root.querySelector('span'),main=root.querySelector('#main')
- let first,target=null,timer,state=''
+ let first,target=null,timer,state='',asked=false
  // The ✕ tucks the button into a small tab at the edge. It never disappears.
  let tucked=false
  try{tucked=sessionStorage.getItem('tempoTucked')==='1'}catch{}
@@ -100,10 +100,13 @@
   if(document.hidden)return
   const gid=gameId()
   let s
-  try{s=await chrome.runtime.sendMessage({gid,ended:over===true,path:gid?location.pathname.match(/^.*?\/game\/(?:live\/)?\d+/)[0]:''})}
+  try{s=await chrome.runtime.sendMessage({gid,ended:over===true,user:asked&&document.documentElement.dataset.tempoUser||'',path:gid?location.pathname.match(/^.*?\/game\/(?:live\/)?\d+/)[0]:''})}
   catch{clearInterval(timer);host.remove();review=null;ended='';[...swaps.keys()].forEach(restore);return} // The extension was updated or removed.
   if(gid!==gameId())return
   if(!s){review=null;ended='';played='';swap();show('quiet','Start Tempo to analyse your games',null);return}
+  // Tempo is waiting for a Chess.com login, so send the name and go back with it.
+  if(s.login==='done'){location.assign(TEMPO+'?login=1');return}
+  asked=s.login==='wait'
   first??=s.latest?.id||'none'
   const done=gid?s.game:s.latest&&s.latest.id!==first?s.latest:null
   if(s.playing&&gid)played=gid

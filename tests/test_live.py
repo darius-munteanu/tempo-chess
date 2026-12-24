@@ -227,6 +227,14 @@ class Public(unittest.TestCase):
             text=server.chat.answer(server,b.fen(),'What should I do?',(),'b')['message']
         self.assertIn('White is threatening Qxf7#',text)
         self.assertIn('It deals with the threat of Qxf7#',text)
+    def test_login_passes_the_name_once_and_only_when_asked(self):
+        server.login.update(until=0.0,user='')
+        self.assertEqual(server.play({'user':'someone'})['login'],'')
+        self.assertEqual(server.finish_login(),'')
+        server.begin_login()
+        self.assertEqual(server.play({'user':'not a name!'})['login'],'wait')
+        self.assertEqual(server.play({'user':'Some_One'}),{'login':'done'})
+        self.assertEqual([server.finish_login(),server.finish_login()],['Some_One',''])
     def test_new_scores_are_reported(self):
         with server.engine.connect() as db:pass
         server.engine.init()

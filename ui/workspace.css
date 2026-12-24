@@ -398,3 +398,4 @@ header{position:relative}.nav{max-width:1640px}
 @media(max-width:790px){.nav nav{grid-template-columns:repeat(4,1fr)}.coach-open{right:12px;bottom:12px}.coach-dock{right:12px;bottom:12px;height:min(520px,75dvh)}}
 @media(min-width:366px) and (max-width:389px){.nav nav{gap:3px}.nav nav button{font-size:10.4px}}
 @media(min-width:791px) and (max-width:900px){.nav .brand{font-size:0}.profile{gap:4px}.nav nav{gap:11px}.nav nav button{font-size:12.5px}}
+.setup-form>.secondary.full{margin-top:12px}

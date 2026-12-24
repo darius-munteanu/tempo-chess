@@ -1,10 +1,11 @@
-// Talks to Tempo on this PC and nowhere else. Only the open game's ID and address are sent.
+// Talks to Tempo on this PC and nowhere else. It sends the open game's ID and address,
+// and the player's username when they chose to log in with Chess.com.
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
  if(message.open){
   if(message.open.startsWith('https://www.chess.com/'))chrome.windows.create({url:message.open,type:'popup',width:1100,height:850})
   return
  }
- fetch('http://127.0.0.1:8771/api/play',{method:'POST',headers:{'Content-Type':'application/json','X-Tempo':'local'},body:JSON.stringify({gid:message.gid||'',path:message.path||'',ended:message.ended===true})})
+ fetch('http://127.0.0.1:8771/api/play',{method:'POST',headers:{'Content-Type':'application/json','X-Tempo':'local'},body:JSON.stringify({gid:message.gid||'',path:message.path||'',ended:message.ended===true,user:message.user||''})})
   .then(r=>r.ok?r.json():null).then(reply,()=>reply(null))
  return true
 })
