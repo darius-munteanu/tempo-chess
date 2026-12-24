@@ -5,7 +5,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(message.open.startsWith('https://www.chess.com/'))chrome.windows.create({url:message.open,type:'popup',width:1100,height:850})
   return
  }
- fetch('http://127.0.0.1:8771/api/play',{method:'POST',headers:{'Content-Type':'application/json','X-Tempo':'local'},body:JSON.stringify({gid:message.gid||'',path:message.path||'',ended:message.ended===true,user:message.user||''})})
+ fetch('http://127.0.0.1:8771/api/play',{method:'POST',headers:{'Content-Type':'application/json','X-Tempo':'local'},body:JSON.stringify({gid:message.gid||'',path:message.path||'',ended:message.ended===true,user:message.user||'',signIn:message.signIn===true})})
   .then(r=>r.ok?r.json():null).then(reply,()=>reply(null))
  return true
 })

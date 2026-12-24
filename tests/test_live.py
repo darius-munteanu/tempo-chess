@@ -207,17 +207,45 @@ class Public(unittest.TestCase):
     def test_shortcuts_share_the_window_icon(self):
         iss=(server.ROOT/'installer'/'tempo.iss').read_text('utf8')
         self.assertEqual(iss.count('AppUserModelID: "'+server.window.APP_ID+'"'),2)
-    def test_chat_shows_verified_notes_only(self):
-        facts=(['Turn.','One.','Two.','Three.'],1)
-        for reply,message,fallback in ((RuntimeError(),'Turn. One. Two.',True),('no idea',"Turn. One. Two.",True),('3, 1, 99','Turn. One. Three.',False)):
-            with patch.object(server.chat,'gather',return_value=facts),patch.object(server.chat.coach,'write',side_effect=[reply]):
-                r=server.chat.answer(server,__import__('chess').STARTING_FEN,'What now?')
-            self.assertEqual(r,dict(message=message,fallback=fallback))
+    FEN='r3kbnr/pbp1q2p/1p3pp1/3N4/3P4/1P2PB2/PBP3PP/R2Q1RK1 b kq - 0 12'
+    BEFORE='r3kbnr/pbp1q2p/1p3pp1/3p4/3P4/1PN1PB2/PBP3PP/R2Q1RK1 w kq - 0 12'
+    def ask(self,question,side='w',fen=FEN,before=BEFORE):
+        server.engine.init()
+        with patch.object(server.chat.coach,'write',side_effect=RuntimeError()):
+            return server.chat.answer(server,fen,question,(),side,before)['message']
+    def test_coach_answers_the_move_that_was_asked(self):
+        self.assertTrue(self.ask('what if iplay nf3').startswith("Your own bishop is on f3"))
+        text=self.ask('why cant the queen just take the pawn on e3')
+        self.assertIn("You play Nxe3 and win Black's queen for a pawn.",text)
+        self.assertTrue(self.ask('what if I play Nb5').startswith('Instead of Nxd5: Nb5 is'))
+        self.assertIn("stops it",self.ask('what if i take the queen'))
+    def test_coach_knows_whose_threat_it_is(self):
+        self.assertIn("You're the one with the big threat",self.ask('What is my opponent threatening?'))
+        self.assertTrue(self.ask('What is my opponent threatening?','b').startswith('White is threatening Nxe7'))
+    def test_coach_says_no_when_nothing_can_take(self):
+        fen='rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R b KQkq - 1 7'
+        self.assertEqual(self.ask('can he take my queen',fen=fen,before=''),"No, Black can't take your queen right now.")
+        self.assertEqual(self.ask('can his knight capture my queen?',fen=fen,before=''),"No, Black's knight can't take your queen right now.")
+        self.assertTrue(self.ask('can he take my queen','b',before='').startswith('Yes, Nxe7'))
+    def test_coach_reads_plain_english(self):
+        import chess,chat
+        b=chess.Board(self.FEN)
+        san=lambda q:[b.san(m) for m in chat.named(b,q)]
+        self.assertEqual(san('can the bishop capture the knight'),['Bxd5'])
+        self.assertEqual(san('take on d5 with the bishop'),['Bxd5'])
+        self.assertEqual(san('move my queen to d6'),['Qd6'])
+        self.assertEqual(san('grab it with the bishop?'),['Bxd5'])
+        self.assertEqual(san('is the pawn on e3 weak'),[])
+    def test_model_only_sorts_the_question(self):
+        import chess,chat
+        b=chess.Board(self.FEN)
+        for reply,want in (('threat',('threat','')),('move Bxd5',('move','Bxd5')),('The knight is strong',(None,None))):
+            with patch.object(chat.coach,'write',return_value=reply):self.assertEqual(chat.ask_model('hm',b),want)
     def test_equal_attack_is_a_trade_offer(self):
         import chess,chat
         b=chess.Board('5k2/p3rpqp/3Q2p1/8/8/1PN1P3/P1PP1PPP/5RK1 b - - 2 19')
         self.assertEqual(chat.why(b,b.parse_san('Qe5')),'Qe5 offers a trade of queens.')
-        self.assertIn('trades help White',chat.standing(b,900)[0])
+        self.assertIn('swapping pieces helps you',chat.trades(b,900,chat.Voice(True),False)[0])
     def test_threats_come_before_plans(self):
         import chess
         server.engine.init()
@@ -225,14 +253,16 @@ class Public(unittest.TestCase):
         for m in 'e4 e5 Qh5 Nc6 Bc4'.split():b.push_san(m)
         with patch.object(server.chat.coach,'write',side_effect=RuntimeError()):
             text=server.chat.answer(server,b.fen(),'What should I do?',(),'b')['message']
-        self.assertIn('White is threatening Qxf7#',text)
-        self.assertIn('It deals with the threat of Qxf7#',text)
+        self.assertTrue(text.startswith('Watch out for Qxf7#, which is checkmate. Play '),text)
     def test_login_passes_the_name_once_and_only_when_asked(self):
         server.login.update(until=0.0,user='')
         self.assertEqual(server.play({'user':'someone'})['login'],'')
         self.assertEqual(server.finish_login(),'')
         server.begin_login()
         self.assertEqual(server.play({'user':'not a name!'})['login'],'wait')
+        with patch.dict(server.playing,gid='123456'):
+            self.assertEqual(server.play({'signIn':True}),{'login':'wait'})
+            self.assertEqual(server.playing['gid'],'123456')  # Asking about the login leaves the open game alone.
         self.assertEqual(server.play({'user':'Some_One'}),{'login':'done'})
         self.assertEqual([server.finish_login(),server.finish_login()],['Some_One',''])
     def test_finished_game_goes_ahead_of_the_archive(self):

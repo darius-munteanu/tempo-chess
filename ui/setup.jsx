@@ -53,7 +53,7 @@ export function LoggedIn(){
    await choose(user)
  })().catch(e=>fail(e.message))},[])
  return <main className="page"><div className="finish card setup"><img src="/chess-icon.svg" alt="" width="84" height="84"/><h1>{name?'Welcome, '+name:'Welcome to Tempo'}</h1>
- {err?<><p role="alert" className="negative">{err}</p><a className="primary" href="/">Try again</a></>:<p role="status">Setting up your workspace…</p>}</div></main>
+ {err?<><p role="alert" className="negative">{err}</p><a className="primary" href="/">Try again</a></>:<><i className="loading-bar"/><p role="status">Setting up your workspace…</p></>}</div></main>
 }
 function Player({p,pick,disabled}){
  const ratings=Object.entries(p.ratings).map(([k,v])=>k[0].toUpperCase()+k.slice(1)+' '+v).join(' · ')
@@ -103,7 +103,7 @@ export function CoachSetup({status,update,toast}){
  {asked?<div className="row"><button className="secondary" onClick={()=>run('remove')}>Remove the coach</button><button className="link" onClick={()=>ask(false)}>Keep it</button></div>
  :<button className="link" onClick={()=>ask(true)}>Remove to free space</button>}
  </>:<>
- <p>Picks the answer that fits your question. {gb(c.total)} GB download, runs on your PC.</p>
+ <p>Understands questions in your own words. {gb(c.total)} GB download, runs on your PC.</p>
  <div className="row"><button className="secondary" onClick={()=>run('install')}><Download size={15}/>{c.partial?'Resume download':'Install AI coach'}</button>
  {c.partial&&<button className="link" onClick={()=>run('remove')}>Discard download</button>}</div>
  </>}

@@ -7,13 +7,13 @@ import {AnalysisText} from './preview'
 let shown=null
 const listeners=new Set()
 function set(next){shown=next;listeners.forEach(f=>f())}
-export function useShownPosition(id,fen,flip,quiz,off){
+export function useShownPosition(id,fen,flip,quiz,off,before=''){
  useEffect(()=>{
   if(off)return
   // Hovering a move flips the board for a moment. Only follow it once it settles.
-  const t=setTimeout(()=>set({id,fen,flip:!!flip,quiz:!!quiz}),shown?.id===id&&shown.quiz===!!quiz?250:0)
+  const t=setTimeout(()=>set({id,fen,flip:!!flip,quiz:!!quiz,before}),shown?.id===id&&shown.quiz===!!quiz?250:0)
   return()=>clearTimeout(t)
- },[id,fen,flip,quiz,off])
+ },[id,fen,flip,quiz,off,before])
  useEffect(()=>()=>{if(shown?.id===id)set(null)},[id])
 }
 const subscribe=f=>{listeners.add(f);return()=>listeners.delete(f)}
@@ -37,25 +37,25 @@ export function CoachDock({chat,setChat,status}){
  async function send(question){
   question=question.trim()
   if(!question||busy||blocked)return
-  const {fen}=at
+  const {fen,before}=at
   const history=msgs.filter(m=>m.fen===fen).slice(-4).map(({role,content})=>({role,content}))
   edit(c=>({busy:true,draft:'',msgs:[...(c.msgs||[]),{role:'user',content:question,fen}]}))
   let reply
-  try{const r=await api('chat',{fen,question,history,side:mine});reply={content:r.message,fallback:r.fallback}}
+  try{const r=await api('chat',{fen,before,question,history,side:mine});reply={content:r.message,on:r.fen}}
   catch(e){reply={content:e.message,failed:true}}
   edit(c=>({busy:false,msgs:[...c.msgs,{role:'assistant',fen,...reply}]}))
  }
  const other=mine==='w'?'b':'w'
  const ideas=[turn===mine?'What should I do in this position?':'What is my opponent’s best move?','How do I open this position?','What are the ideas for '+sideName(mine)+'?','What are the ideas for '+sideName(other)+'?','What is my opponent threatening?']
  return <aside className="coach-dock card" aria-label="Coach chat" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();edit({open:false})}}}>
- <div className="line"><div><h3>Coach</h3><small>{at&&!blocked?'Talking about the board on screen · '+sideName(turn)+' to move':'Talk through any position'}</small></div>
+ <div className="line"><div><h3>Coach</h3><small>{at&&!blocked?'You’re '+sideName(mine)+' · '+sideName(turn)+' to move':'Talk through any position'}</small></div>
  <div className="row">{msgs.length>0&&<button className="icon" aria-label="Clear chat" title="Clear chat" disabled={busy} onClick={()=>edit({msgs:[]})}><RotateCcw size={16}/></button>}<button className="icon" aria-label="Close coach" onClick={()=>edit({open:false})}><X size={19}/></button></div></div>
  <div className="dock-log" ref={log} role="log" aria-label="Conversation with the coach">
  {msgs.map((m,i)=><React.Fragment key={i}>{i>0&&m.fen!==msgs[i-1].fen&&<div className="dock-break">New position</div>}
- <div className={'bubble '+m.role}>{m.role==='user'||m.failed?m.content:<AnalysisText text={m.content} fen={m.fen}/>}</div></React.Fragment>)}
+ <div className={'bubble '+m.role}>{m.role==='user'||m.failed?m.content:<AnalysisText text={m.content} fen={m.on||m.fen}/>}</div></React.Fragment>)}
  {busy&&<Loading text={msgs.length<2?'Waking the coach and checking the board…':'Checking the board…'}/>}
  {blocked?<p>{blocked}</p>:!busy&&msgs.at(-1)?.fen!==at.fen&&<div className="suggestions">{ideas.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>}
  </div>
- <form onSubmit={e=>{e.preventDefault();send(draft)}}><input ref={input} aria-label="Message the coach" placeholder="Ask anything, or “what if I play Nf3?”" maxLength={400} value={draft} disabled={!!blocked} onChange={e=>edit({draft:e.target.value})}/><button className="primary" aria-label="Send" disabled={busy||!!blocked||!draft.trim()}><ArrowUp size={18}/></button></form>
+ <form onSubmit={e=>{e.preventDefault();send(draft)}}><input ref={input} aria-label="Message the coach" placeholder="Ask anything, like “can I take that pawn?”" maxLength={400} value={draft} disabled={!!blocked} onChange={e=>edit({draft:e.target.value})}/><button className="primary" aria-label="Send" disabled={busy||!!blocked||!draft.trim()}><ArrowUp size={18}/></button></form>
  </aside>
 }

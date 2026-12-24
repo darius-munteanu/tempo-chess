@@ -15,7 +15,7 @@ from library import ROOT, DATA,key,USER
 
 from paths import APP, LAUNCH, PORT
 
-VERSION='1.0.3'
+VERSION='1.0.4'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -533,7 +533,9 @@ def talk(data:dict):
     question=str(data.get('question','')).strip()[:400]
     if not question:raise HTTPException(400,'Ask a question about the position.')
     history=data.get('history')
-    return chat.answer(sys.modules[__name__],fen,question,history if isinstance(history,list) else [],data.get('side'))
+    before=str(data.get('before') or '')
+    if before:checkfen(before)
+    return chat.answer(sys.modules[__name__],fen,question,history if isinstance(history,list) else [],data.get('side'),before)
 
 # The browser extension reports the Chess.com game that is open. It never sends
 # moves, and nothing is analysed until Chess.com marks that game as finished.
@@ -558,6 +560,7 @@ def play(data:dict):
     if signing_in and sync.USERNAME.fullmatch(str(data.get('user') or '')):
         login.update(until=0.0,user=data['user'])
         return dict(login='done')
+    if data.get('signIn'):return dict(login='wait' if signing_in else '')
     gid=str(data.get('gid') or '')
     if gid and not re.fullmatch(r'\d{5,16}',gid):raise HTTPException(400,'Unknown game')
     path=str(data.get('path') or '')

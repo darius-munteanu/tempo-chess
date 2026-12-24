@@ -24,7 +24,7 @@ export function Notifications({status,update,toast,restart,updating}){
  {ready&&<div className="notice"><RefreshCw size={18}/><div><b>Tempo Chess updated</b><p>Restart to see what’s new.</p><button className="primary" disabled={updating} onClick={restart}>{updating?'Restarting…':'Restart'}</button></div></div>}
  {!coach.installed&&<div className="notice"><Sparkles size={18}/><div><b>AI coach</b>
  {coach.step?<><p>{coach.step}{coach.step==='Downloading'&&' · '+Math.floor(100*coach.done/coach.total)+'%'}</p><progress aria-label="Coach download" max={coach.total} value={coach.done}/>{coach.step==='Downloading'&&<button className="link" onClick={()=>run('cancel')}>Pause</button>}</>
- :<><p className={coach.error?'negative':''}>{coach.error||'Picks the answer that fits your question. '+(coach.total/1e9).toFixed(1)+' GB.'}</p><button className="secondary" onClick={()=>run('install')}>{coach.partial?'Resume':'Install'}</button></>}</div></div>}
+ :<><p className={coach.error?'negative':''}>{coach.error||'Understands questions in your own words. '+(coach.total/1e9).toFixed(1)+' GB.'}</p><button className="secondary" onClick={()=>run('install')}>{coach.partial?'Resume':'Install'}</button></>}</div></div>}
  {!count&&<p className="notice-empty">You’re all caught up.</p>}
  </section>}
  </div>

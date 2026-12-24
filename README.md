@@ -23,7 +23,7 @@ Tempo starts reviewing your games straight away. You can play while it works, an
 
 ![A finished Chess.com game with an Analyse in Tempo button](docs/play.png)
 
-Open **Play** to play on Chess.com inside Tempo with ads removed. When the game ends, press **Analyse in Tempo** and your review opens.
+Open **Play** to play on Chess.com inside Tempo, with ads removed and the cookie box answered with Reject All. When the game ends, press **Analyse in Tempo** and your review opens.
 
 ### Learn from your games
 
@@ -38,9 +38,9 @@ New games appear within seconds of finishing while Tempo is open. You can also i
 
 ## AI coach
 
-Press **Ask the coach** on any board to talk through the position. It explains Stockfish's moves in plain words. Ask what to do next, what your opponent is threatening, or "what if I play Nf3?". Game reviews also have an **AI coach** tab for talking through the moves you played.
+Press **Ask the coach** on any board to talk through the position. It explains Stockfish's moves in plain words. Ask what to do next, what your opponent is threatening, or "can I take that pawn?". Game reviews also have an **AI coach** tab for talking through the moves you played.
 
-Install the AI coach from the bell in the top right and it picks the answer that fits your question. It's a 2.5 GB download that runs on your PC.
+Install the AI coach from the bell in the top right and it understands questions in your own words. It's a 2.5 GB download that runs on your PC.
 
 ## Your data
 

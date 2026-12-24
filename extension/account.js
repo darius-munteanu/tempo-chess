@@ -2,10 +2,13 @@
 (()=>{
  const look=()=>{
   const user=window.context?.user
-  if(!user?.id||user.isGuest||typeof user.username!=='string')return
+  if(!user)return
+  if(!user.id||user.isGuest||typeof user.username!=='string'){document.documentElement.dataset.tempoGuest='1';return}
   document.documentElement.dataset.tempoUser=user.username
   clearInterval(timer)
  }
- const timer=setInterval(look,500)
+ const timer=setInterval(look,60)
+ // Signing in loads a new page, so there is no need to keep looking.
+ setTimeout(()=>clearInterval(timer),20000)
  look()
 })()

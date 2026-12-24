@@ -8,7 +8,7 @@ const symbols='abcdefgh'
 const pieceNames={p:'pawn',b:'bishop',n:'knight',r:'rook',q:'queen',k:'king'}
 export function Board(props){
  const ctx=useBoardPreview(),preview=ctx?.current,id=useId()
- useShownPosition(id,props.fen,props.flip,props.quiz,props.mini)
+ useShownPosition(id,props.fen,props.flip,props.quiz,props.mini,props.before)
  if(!preview||props.mini)return <Position {...props}/>
  // A pinned preview can be continued on the board once exploring is allowed.
  const branch=props.explore&&ctx.pin?u=>{
@@ -17,7 +17,7 @@ export function Board(props){
  }:null
  return <Position explore={branch} onMove={branch} fen={preview.fen} last={preview.last} diagram={preview.diagram} flip={props.flip} showCoords={props.showCoords}/>
 }
-function Position({fen,flip=false,last,grade,arrow,hint,onMove,mini=false,showCoords=true,diagram,explore}){
+export function Position({fen,flip=false,last,grade,arrow,hint,onMove,mini=false,showCoords=true,diagram,explore}){
  const b=useMemo(()=>new Chess(fen),[fen])
  const [selected,pick]=useState(null),[drag,setDrag]=useState(null),[promo,setPromo]=useState(null)
  const root=useRef(), start=useRef()
@@ -150,7 +150,7 @@ export function ReviewBoard({g,ply,jump,flip,setFlip,variant,explore,clear,save,
  const btn=(Icon,label,fn,attr={})=><button title={label} aria-label={label} className="icon" onClick={fn} {...attr}><Icon size={21}/></button>
  return <div className="board-wrap">
  <Player g={g} s={opp(bottom)} ply={arrow&&!variant?Math.max(0,ply-1):ply} fen={fen}/>
- <div className="board-line"><Rail value={lesson?.last?lesson.cp:arrow&&m&&!variant?m.engine?.cp:value} flip={flip}/><Board fen={fen} flip={flip} last={lesson?.last||(variant?variant.last:arrow?null:m?.uci)} grade={lesson||variant||arrow?null:m?.grade} arrow={lesson?null:variant?live?.pv?.[0]:arrow} diagram={lesson?.diagram} onMove={explore}/></div>
+ <div className="board-line"><Rail value={lesson?.last?lesson.cp:arrow&&m&&!variant?m.engine?.cp:value} flip={flip}/><Board fen={fen} before={lesson||variant||arrow?'':m?.fen} flip={flip} last={lesson?.last||(variant?variant.last:arrow?null:m?.uci)} grade={lesson||variant||arrow?null:m?.grade} arrow={lesson?null:variant?live?.pv?.[0]:arrow} diagram={lesson?.diagram} onMove={explore}/></div>
  <Player g={g} s={bottom} ply={arrow&&!variant?Math.max(0,ply-1):ply} fen={fen}/>
  <div className="controls">
  {btn(FlipVertical2,'Flip board',()=>setFlip(!flip))}
