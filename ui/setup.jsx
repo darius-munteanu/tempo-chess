@@ -75,7 +75,7 @@ export function CoachSetup({status,update,toast}){
  {asked?<div className="row"><button className="secondary" onClick={()=>run('remove')}>Remove the coach</button><button className="link" onClick={()=>ask(false)}>Keep it</button></div>
  :<button className="link" onClick={()=>ask(true)}>Remove to free space</button>}
  </>:<>
- <p>Fuller answers about your games and positions. {gb(c.total)} GB download, runs on your PC.</p>
+ <p>Picks the answer that fits your question. {gb(c.total)} GB download, runs on your PC.</p>
  <div className="row"><button className="secondary" onClick={()=>run('install')}><Download size={15}/>{c.partial?'Resume download':'Install AI coach'}</button>
  {c.partial&&<button className="link" onClick={()=>run('remove')}>Discard download</button>}</div>
  </>}

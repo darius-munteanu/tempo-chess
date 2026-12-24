@@ -11,6 +11,6 @@ LAUNCH = APP / 'server' / 'server.py'
 # Personal data lives outside the program folder, so upgrades never touch it.
 DATA = Path(os.environ.get('TEMPO_DATA') or Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'TempoChess')
 CONFIG = DATA / 'config.json'
-# One fixed folder, because Chrome remembers where the extension was loaded from.
+# One fixed folder, because the browser remembers where the extension was loaded from.
 EXTENSION = DATA / 'extension' if INSTALLED else ROOT / 'extension'
 DATA.mkdir(parents=True, exist_ok=True)

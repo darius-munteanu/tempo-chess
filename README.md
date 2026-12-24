@@ -4,7 +4,7 @@ Free all-in-one app for chess improvements: free analysis, opening study, puzzle
 
 ## Install
 
-1. Download **Tempo-Setup** from the [latest release](https://github.com/darius-munteanu/tempo-chess/releases/latest) and run it. It needs 64-bit Windows 10 or 11.
+1. Download **Tempo-Setup** from the [latest release](https://github.com/darius-munteanu/tempo-chess/releases/latest) and run it. You need 64-bit Windows 10 or 11 with Microsoft Edge.
 2. Open **Tempo Chess** from the Start menu.
 3. Type your Chess.com username and pick your profile when it appears.
 
@@ -37,11 +37,7 @@ New games appear within seconds of finishing while Tempo is open. You can also i
 
 Press **Ask the coach** on any board to talk through the position. Ask what to do next, what your opponent is threatening, or "what if I play Nf3?". Game reviews also have an **AI coach** tab for talking through the moves you played.
 
-For fuller answers, click **Install AI coach** in the coach panel. It's a 2.5 GB download that runs on your PC.
-
-## Edge or Chrome
-
-Tempo opens in Edge. To use Chrome, click your initials and set **Open Tempo in** to **Chrome**, then follow the short steps on the **Play** page to add the Analyse in Tempo button.
+Answers come from Stockfish and the board in front of you. Install the AI coach from the bell in the top right and it picks the answer that fits your question. It's a 2.5 GB download that runs on your PC.
 
 ## Your data
 

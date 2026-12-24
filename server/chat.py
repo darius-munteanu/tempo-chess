@@ -1,5 +1,5 @@
-"""Talk through any position. Stockfish and the board supply the facts, the local
-model phrases them, and each sentence is checked before it is shown."""
+"""Talk through any position. Every sentence comes from Stockfish and the board. The local
+model only picks the ones that answer the question, because small models invent chess."""
 import re, threading
 from collections import OrderedDict
 import chess, chess.engine
@@ -7,11 +7,7 @@ import coach, engine
 from library import key
 
 NODES=350000
-SAN=re.compile(r'(?<![A-Za-z0-9])(?:O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x[a-h][1-8](?:=[QRBN])?|[a-h][18]=[QRBN])[+#]?(?![A-Za-z0-9])')
 ASKED=re.compile(r'(?<![A-Za-z0-9])(?:O-O-O|O-O|0-0-0|0-0|[KQRBNkqrn]?[a-h]?[1-8]?x?[a-h][1-8](?:=?[QRBN])?)[+#]?(?![A-Za-z0-9])')
-PLACED=re.compile(r'\b(pawn|knight|bishop|rook|queen|king)s?\s+(?:is\s+|are\s+|sits\s+|stands\s+)?on\s+([a-h][1-8](?:(?:,\s*(?:and\s+)?|\s+and\s+|\s+or\s+)[a-h][1-8])*)\b',re.I)
-OWNER=re.compile(r"\b(White['’]s|Black['’]s|your opponent['’]s|the opponent['’]s|opponent['’]s|their|your|my)\b",re.I)
-PUSHED=re.compile(r'\b(?:play|plays|playing|played|push|pushes|pushing|with|after|is)\s+(?:to\s+play\s+)?(?:\d+\.+\s*)?([a-h][1-8])\b(?!\s+(?:pawn|square|knight|bishop|rook|queen|king))',re.I)
 VALUE={1:1,2:3,3:3,4:5,5:9,6:0}
 cache=OrderedDict()
 guard=threading.Lock()
@@ -87,10 +83,15 @@ def why(b,m):
     def worth(q):return VALUE[a.piece_type_at(q)]
     targets=[q for q in a.attacks(m.to_square) if a.color_at(q)==(not me) and a.piece_type_at(q)!=chess.KING
              and (worth(q)>VALUE[a.piece_type_at(m.to_square)] or not a.attackers(not me,q))]
-    targets.sort(key=worth,reverse=True)
     safe=not a.attackers(not me,m.to_square) or bool(a.attackers(me,m.to_square))
+    # Two equal pieces attacking each other is an offer to trade. A piece that can simply be taken threatens nothing.
+    mover=a.piece_type_at(m.to_square)
+    swaps=[q for q in a.attackers(not me,m.to_square) if VALUE[a.piece_type_at(q)]==VALUE[mover]>=3 and q in a.attacks(m.to_square)]
+    if swaps and safe and not b.is_capture(m):parts.append(f"offers a trade of {chess.piece_name(mover)}s" if a.piece_type_at(swaps[0])==mover else f"offers to trade the {chess.piece_name(mover)} for {foe}{chess.piece_name(a.piece_type_at(swaps[0]))}")
+    targets=[q for q in targets if q not in swaps] if safe else []
+    targets.sort(key=worth,reverse=True)
     if targets:
-        text=' and '.join(foe+at(a,q)+('' if a.attackers(not me,q) else ', which is undefended') for q in targets[:2])
+        text=' and '.join(foe+at(a,q)+('' if a.attackers(not me,q) or worth(q)>VALUE[mover] else ', which is undefended') for q in targets[:2])
         parts.append(('at the same time ' if a.is_check() else '')+'attacks '+text)
         if safe and (a.is_check() or len(targets)>1):parts.append('so it is a fork')
     if b.is_attacked_by(not me,m.from_square) and not a.is_attacked_by(not me,m.to_square) and noun!='pawn' and not parts:
@@ -114,6 +115,31 @@ def walk(b,pv,n=3):
     for m in pv[:n]:out.append(name(x.turn)+': '+why(x,m));x.push(m)
     return ' Then '.join(out)
 
+def standing(b,top):
+    """Who is winning and what that means for trades. The model gets this wrong unless it is told."""
+    if abs(top)<250:return []
+    ahead=chess.WHITE if top>0 else chess.BLACK
+    up,down=name(ahead),name(not ahead)
+    gap=sum(VALUE[p.piece_type]*(1 if p.color==ahead else -1) for p in b.piece_map().values())
+    if gap<2:return [f"{down} is in serious trouble because of {up}'s threats, not material."]
+    pieces=any(p.piece_type not in (chess.PAWN,chess.KING) and p.color!=ahead for p in b.piece_map().values())
+    return [f"{down} is {gap} points of material behind"+(f", so trades help {up}. {down} should avoid swaps and set problems." if pieces else '.')]
+
+def trade_offer(server,b,first,top):
+    """What happens if the reply to the best move is simply to accept the trade."""
+    m=first[0];x=b.copy(stack=False);kind=b.piece_type_at(m.from_square);x.push(m)
+    if kind in (chess.PAWN,chess.KING) or b.is_capture(m):return []
+    take=next((c for c in x.legal_moves if c.to_square==m.to_square and x.piece_type_at(c.from_square)==kind),None)
+    if not take or not x.attackers(b.turn,m.to_square):return []
+    with server.engine_lock:
+        sf=engine.start(2)
+        try:score,_=analyse(sf,x,NODES//3,1,take)[0]
+        finally:sf.quit()
+    me,other=name(b.turn),name(not b.turn)
+    lost=(top-score)*(1 if x.turn else -1)
+    how='and that is fine for '+other if lost<=120 else 'but that is worse for '+other
+    return [f"{other} can accept the {chess.piece_name(kind)} trade with {x.san(take)}, {how}. After the trade: {verdict(score)}."]
+
 def features(b):
     facts=[]
     total={c:sum(VALUE[p.piece_type] for p in b.piece_map().values() if p.color==c) for c in (True,False)}
@@ -130,7 +156,7 @@ def features(b):
         passed=[]
         for q in b.pieces(chess.PAWN,c):
             f,r=chess.square_file(q),chess.square_rank(q)
-            if not any(abs(chess.square_file(x)-f)<=1 and (chess.square_rank(x)>r if c else chess.square_rank(x)<r) for x in b.pieces(chess.PAWN,not c)):passed.append(chess.square_name(q))
+            if not any(abs(chess.square_file(x)-f)<=1 and (chess.square_rank(x)>r if c else chess.square_rank(x)<r) for x in b.pieces(chess.PAWN,not c)) and (r if c else 7-r)>=3:passed.append(chess.square_name(q))
         if passed:facts.append(f"{name(c)} has a passed pawn on {' and '.join(passed)}.")
     files=[chess.FILE_NAMES[f] for f in range(8) if not b.pawns&chess.BB_FILES[f]]
     if files and b.rooks:facts.append(f"Open files: {', '.join(files)}.")
@@ -171,7 +197,7 @@ def breaks(b,side):
 
 def opening_up(server,b,side):
     turn,found=breaks(b,side)
-    if not found:return [f"{name(side)} has no pawn move that opens the position right now, so improving the pieces comes first."],[]
+    if not found:return [f"{name(side)} has no pawn move that opens the position right now, so improving the pieces comes first."]
     with server.engine_lock:
         sf=engine.start(2)
         try:
@@ -186,27 +212,34 @@ def opening_up(server,b,side):
         how='It is a good moment for it' if drop<=40 else 'It is playable but not the best moment' if drop<=100 else 'It is a mistake right now'
         facts.append(f"{text}. {how}. Line: {numbered(turn,pv[:4])}.")
     if (top-rated[0][0])*sign>100:facts.insert(1,f"{name(side)} should not open the position yet. Prepare first.")
-    return facts,[(turn,pv) for _,pv,_ in rated]
+    return facts
 
 def gather(server,fen,question,student='w'):
     b=chess.Board(fen)
     best,threat=study_position(server,fen)
     me,other=name(b.turn),name(not b.turn)
     sign=1 if b.turn else -1
-    lines=[(b,pv) for _,pv in best]
     top=best[0][0]
     turn=f"It is {me}'s turn. {verdict(top)}."
     first=best[0][1]
     main=[f"The best move is {b.san(first[0])}. Step by step: {walk(b,first)} Full line: {numbered(b,first)}."]
     for score,pv in best[1:]:
         drop=(top-score)*sign
-        if drop<=60:main.append(f"{me} can also play {b.san(pv[0])}. {why(b,pv[0])}")
+        if drop<=60:
+            reason=why(b,pv[0])
+            main.append(f"{me} can also play {b.san(pv[0])}."+('' if VAGUE.match(reason) else ' '+reason))
         elif drop>=200:main.append(f"Every other move for {me} is much weaker.");break
-    plans=[]
+    plans=[];danger=[]
     if threat:
         free=b.copy(stack=False);free.push(chess.Move.null())
-        lines+=[(free,pv) for _,pv in threat]
-        plans=[f"{other}'s ideas for the next turn, if {me} does not stop them: "+' '.join(why(free,pv[0]) for _,pv in threat)]
+        # Compare the score with and without a free move, to tell a real threat from a normal plan.
+        # A quiet move only gains from the lost turn, so it is not a threat.
+        real=[pv for score,pv in threat if (top-score)*sign>=150 and (free.is_capture(pv[0]) or free.gives_check(pv[0]) or pv[0].promotion or ' attacks ' in why(free,pv[0]))]
+        if real:
+            danger=[f"Watch out: {other} is threatening {free.san(real[0][0])}. {why(free,real[0][0])} {me} has to deal with this now."]
+            main[0]=main[0].replace(' Step by step:',f" It deals with the threat of {free.san(real[0][0])}. Step by step:",1)
+            plans=[*danger]+[f"{other} also has this idea: {why(free,pv[0])}" for _,pv in threat[1:]]
+        else:plans=[f"{other} has no immediate threat. {other}'s ideas for the next turn: "+' '.join(why(free,pv[0]) for _,pv in threat)]
     if len(first)>1:
         after=b.copy(stack=False);after.push(first[0])
         plans.append(f"If {me} plays {b.san(first[0])}, {other}'s best answer is {after.san(first[1])}. {why(after,first[1])}")
@@ -218,90 +251,61 @@ def gather(server,fen,question,student='w'):
                 sf=engine.start(2)
                 try:found=analyse(sf,b,NODES//2,1,m)[0]
                 finally:sf.quit()
-        score,pv=found;lines.append((b,pv))
+        score,pv=found
         drop=max(0,(top-score)*sign)
         how='as good as the best move' if drop<25 else 'playable but a little worse' if drop<80 else 'a mistake' if drop<250 else 'a serious mistake'
         asked.append(f"The student asks about {b.san(m)}. It is {how}. After it: {verdict(score)}. Step by step: {walk(b,pv)}")
     board=features(b)
+    state=standing(b,top)
+    if state:board=board[1:]  # It already says how much material is missing.
+    offer=trade_offer(server,b,first,top)
     # Lead with what was asked. A small model answers from the top of the list.
     q=question.lower()
     side=chess.WHITE if 'white' in q and 'black' not in q else chess.BLACK if 'black' in q and 'white' not in q else None
     threats=re.search(r'threat|opponent|they want|worried|careful',q)
     if OPENS.search(q) and not asked:
-        opened,extra=opening_up(server,b,student!='b' if side is None else side)
-        lines+=extra
-        facts=[turn,*opened,main[0]]
-    elif asked:facts=[turn,*asked,main[0],*plans[:1]]
-    elif side==(not b.turn) or (side is None and threats):facts=[turn,*plans,*board,main[0]]
-    elif side==b.turn or re.search(r'what (?:do|should|can) i|best move|which move',q):facts=[turn,*main,*plans[1:],*board]
-    else:facts=[turn,*main,*plans,*board]
-    return b,facts,lines
+        opened=opening_up(server,b,student!='b' if side is None else side)
+        must,rest=[turn,*state,*opened[:2]],[*opened[2:],main[0]]
+    elif asked:must,rest=[turn,*state,*asked,*(offer if best[0][1][0] in asked_moves(b,question) else [])],[main[0],*plans[:1]]
+    elif side==(not b.turn) or (side is None and threats):must,rest=[turn,*state,*plans[:1]],[*plans[1:],*board,main[0],*offer]
+    else:must,rest=[turn,*state,*danger,main[0],*offer],[*main[1:],*([] if danger else plans),*board]
+    rest=[f for f in rest if f not in must]
+    return must+rest,len(must)
 
-def allowed(b,lines):
-    """Every move and piece placement the coach may mention."""
-    moves,pieces=set(),set()
-    def see(x):
-        pieces.update((p.symbol(),q) for q,p in x.piece_map().items())
-    see(b)
-    plain=lambda s:s.rstrip('+#')
-    for x in {t.fen():t for t,_ in lines}.values():moves.update(plain(x.san(m)) for m in x.legal_moves)
-    for start,pv in lines:
-        x=start.copy(stack=False)
-        for m in pv:moves.add(plain(x.san(m)));x.push(m);see(x)
-    return moves,pieces
+VAGUE=re.compile(r'^\S+ moves the \w+ to \S+\.$')
 
-def sound(sentence,moves,pieces,student='w'):
-    if any(t.rstrip('+#') not in moves for t in SAN.findall(sentence)):return False
-    # A bare square after a verb like "play" is a pawn move, so it has to be a real one.
-    if any(t not in moves for t in PUSHED.findall(sentence)):return False
-    if re.search(r"\b(?:I|I'll|I'm|my)\b",sentence):return False
-    # Only a check attacks the king.
-    if re.search(r"attack\w*\s+(?:on\s+)?(?:the\s+|white['’]s\s+|black['’]s\s+|your\s+|their\s+)?(?:white\s+|black\s+)?king\b",sentence,re.I) and '+' not in sentence:return False
-    for m in PLACED.finditer(sentence):
-        word=m[1].lower();s='n' if word=='knight' else word[0]
-        before=[o[1].lower() for o in OWNER.finditer(sentence[max(0,m.start()-45):m.start()])]
-        sides=(s,s.upper())
-        if before:
-            o=before[-1]
-            white=o.startswith('white') or (o in ('your','my'))==(student!='b') and not o.startswith('black')
-            sides=(s.upper() if white else s,)
-        for sq in re.findall('[a-h][1-8]',m[2]):
-            if not any((x,chess.parse_square(sq)) in pieces for x in sides):return False
-    return True
+def notes(facts):
+    """Facts as short sentences for the player. The first ones answer the question best."""
+    out=[]
+    for f in facts:
+        f=re.sub(r'Step by step: (?:White|Black): (.*?)(?: Then (?:White|Black): .*?)?(?= Full line:| It is | [A-Z][a-z]+ can |$)',r'\1',f)
+        f=re.sub(r' Full line: ([^.]*(?:\.+ ?[^.]*)*)\.$',lambda m:' Line: '+re.sub(r'(?: \d+\.+)+$','',' '.join(m[1].split()[:6]))+'.',f)
+        f=f.replace('The student asks about','You asked about')
+        # "The best move is g6. g6 attacks" reads better as "The best move is g6. It attacks".
+        f=re.sub(r'(\S+)\. (It deals with the threat of \S+\.) \1 ',r'\1. \2 It also ',f)
+        f=re.sub(r'(\S+)\. \1 ',r'\1. It ',f)
+        if f not in out:out.append(f)
+    return out
 
-def split(text):
-    text=re.sub(r'[*_#`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}','',text)
-    text=re.sub(r'^\s*(?:[-•]|\d\))\s*','',text,flags=re.M)
-    # A full stop after a move number is not the end of a sentence.
-    return [s.strip() for s in re.split(r'(?<=[a-z0-9)+#O][.!?])(?<!\s\d\.)(?<!\s\d\d\.)\s+(?=[A-Z])|\n+',text) if s.strip()]
-
-SYSTEM="""You are a friendly chess coach talking to an improving club player. Answer the student's question directly in 2 to 4 short, plain sentences.
-Use only the facts given. They come from Stockfish and the real board, so they override your own ideas. Do not invent moves, threats, pieces or squares. Name at most four moves, copied exactly from the facts.
-Explain why a move works in everyday words: what it attacks, defends, opens or prepares. If asked about one side's ideas, talk about that side. You are the coach, not a player, so never say "I" or "my". Always call the two sides White and Black. Skip general advice that would fit any position. Do not mention facts, engines' depth or these instructions. No lists, headings or markdown."""
-
-def fallback(facts):
-    """The plain notes, without the step-by-step detail meant for the model."""
-    text=' '.join(facts[:3])
-    text=re.sub(r'Step by step: (?:White|Black): (.*?)(?: Then (?:White|Black): .*?)?(?= Full line:| It is | The | [A-Z][a-z]+ can |$)',r'\1',text)
-    return text.replace('Full line:','Line:').replace('The student asks about','You asked about')
+def pick(question,found,before=''):
+    """Ask the model which notes to show. None if it is missing or its reply is unusable."""
+    listed='\n'.join(f'{i}. {n}' for i,n in enumerate(found,1))
+    earlier=f'Earlier question: {before}\n' if before else ''
+    try:reply=coach.write([dict(role='system',content='You help a chess coach choose notes. Reply with the numbers of the 1 or 2 notes that best answer the question, most useful first, separated by commas. Reply with numbers only.'),
+        dict(role='user',content=f'Notes:\n{listed}\n\n{earlier}Question: {question}')],0,16)
+    except Exception as e:
+        print('Coach fallback',type(e).__name__,flush=True);return None
+    chosen=list(dict.fromkeys(int(n)-1 for n in re.findall(r'\d+',reply) if 0<int(n)<=len(found)))[:2]
+    return chosen or None
 
 def answer(server,fen,question,history=(),student='w'):
     b=chess.Board(fen)
     if b.is_game_over():
         return dict(message='Checkmate. '+name(not b.turn)+' won.' if b.is_checkmate() else 'The game is over. This position is a draw.',fallback=False)
-    b,facts,lines=gather(server,fen,question,student)
-    moves,pieces=allowed(b,lines)
-    messages=[dict(role='system',content=SYSTEM)]
-    for h in list(history)[-4:]:
-        if isinstance(h,dict) and h.get('role') in ('user','assistant'):messages.append(dict(role=h['role'],content=str(h.get('content',''))[:500]))
-    side=name(student!='b')
-    messages.append(dict(role='user',content=f"Facts about the position now on the board:\n- "+'\n- '.join(facts)+f"\n\nThe student plays {side}, so \"I\" in the question means {side} and \"my opponent\" means {name(student=='b')}.\nQuestion: {question}"))
-    kept=[]
-    try:
-        for temperature in (.3,.6):
-            good=[s for s in split(coach.write(messages,temperature)) if sound(s,moves,pieces,student)]
-            if len(good)>len(kept):kept=good
-            if len(kept)>=2:break
-    except Exception as e:print('Coach fallback',type(e).__name__,flush=True)
-    if len(kept)<2:return dict(message=fallback(facts),fallback=True)
-    return dict(message=' '.join(kept[:6]),fallback=False)
+    facts,lead=gather(server,fen,question,student)
+    found=notes(facts)
+    earlier=[str(h.get('content',''))[:300] for h in history if isinstance(h,dict) and h.get('role')=='user']
+    chosen=pick(question,found[lead:],earlier[-1] if earlier else '')
+    # Who is winning, real threats and the move that was asked about are always worth saying.
+    shown=found[:lead]+([found[lead+i] for i in sorted(chosen)] if chosen else found[lead:lead+2])
+    return dict(message='\n\n'.join([' '.join(shown[:2]),*shown[2:]]) if len(shown)>3 else ' '.join(shown),fallback=chosen is None)

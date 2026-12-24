@@ -151,27 +151,6 @@ class OwnWindow(unittest.TestCase):
                 self.assertEqual(e.exception.code,503)
                 with self.assertRaises(SystemExit):boot.begin([])  # A second click while starting.
             finally:splash.stop();sock.close()
-    def test_only_tempo_settings_move_and_only_once(self):
-        import tempfile
-        from pathlib import Path
-        with tempfile.TemporaryDirectory() as d, patch.object(server,'HANDOFF',Path(d)/'h.json'):
-            self.assertEqual(server.handed_over(),{})
-            server.hand_over({'data':{'tempoSeen':'1','run:a':'2','drillEval':'1','secret':'x','tempoBad':5,'tempoMoved':'9'}})
-            server.hand_over({'data':{'tempoSeen':'later'}})
-            self.assertEqual(server.handed_over()['data'],{'tempoSeen':'1','run:a':'2','drillEval':'1'})
-    def test_changing_browser_keeps_progress(self):
-        w=server.window
-        with patch.object(w,'find',lambda n:n),patch.object(server.subprocess,'Popen') as run:
-            self.assertEqual(w.browser(),'edge')
-            server.choose_browser({'name':'chrome','data':{'tempoSeen':'7'}})
-            self.addCleanup(w.CHOICE.unlink);self.addCleanup(server.HANDOFF.unlink)
-            self.assertIn('--restart',run.call_args.args[0])
-            self.assertEqual((w.browser(),server.handed_over()['data']),('chrome',{'tempoSeen':'7'}))
-            self.assertFalse(any('load-extension' in a for a in w.arguments('x','chrome')))
-        with patch.object(w,'find',lambda n:n if n=='msedge.exe' else None):
-            self.assertEqual(w.browser(),'edge')
-            with self.assertRaises(HTTPException):server.choose_browser({'name':'chrome'})
-
 class OpenPosition(unittest.TestCase):
     def test_breaks_are_real_pawn_breaks(self):
         import chess,chat
@@ -179,8 +158,6 @@ class OpenPosition(unittest.TestCase):
         names=[text.split()[0] for _,text in chat.breaks(b,chess.BLACK)[1]]
         self.assertIn('c5',names);self.assertIn('f6',names);self.assertNotIn('a6',names)
         self.assertIn('c4',[text.split()[0] for _,text in chat.breaks(b,chess.WHITE)[1]])
-        self.assertFalse(chat.sound('The best move for you is to play e3.',{'d5'},set()))
-        self.assertTrue(chat.sound('Black can play 3...c5 here.',{'c5'},set()))
         rook=chess.Board('r4rk1/pp3ppp/2n5/8/8/2N5/PP3PPP/R4RK1 w - - 0 1')
         self.assertIn('open d-file',chat.why(rook,rook.parse_san('Rad1')))
         self.assertTrue(chat.OPENS.search('How do I open this position?'))
@@ -229,11 +206,27 @@ class Public(unittest.TestCase):
             for port in __import__('re').findall(r'127\.0\.0\.1:(\d+)',f.read_text('utf8')):self.assertEqual(int(port),server.PORT,f.name)
     def test_shortcuts_share_the_window_icon(self):
         iss=(server.ROOT/'installer'/'tempo.iss').read_text('utf8')
-        self.assertEqual(iss.count('AppUserModelID: "'+server.window.app_id('edge')+'"'),2)
-    def test_chat_answers_without_a_model(self):
-        with patch.object(server.chat,'gather',return_value=(__import__('chess').Board(),['One.','Two.'],[])):
-            r=server.chat.answer(server,__import__('chess').STARTING_FEN,'What now?')
-        self.assertEqual(r,dict(message='One. Two.',fallback=True))
+        self.assertEqual(iss.count('AppUserModelID: "'+server.window.APP_ID+'"'),2)
+    def test_chat_shows_verified_notes_only(self):
+        facts=(['Turn.','One.','Two.','Three.'],1)
+        for reply,message,fallback in ((RuntimeError(),'Turn. One. Two.',True),('no idea',"Turn. One. Two.",True),('3, 1, 99','Turn. One. Three.',False)):
+            with patch.object(server.chat,'gather',return_value=facts),patch.object(server.chat.coach,'write',side_effect=[reply]):
+                r=server.chat.answer(server,__import__('chess').STARTING_FEN,'What now?')
+            self.assertEqual(r,dict(message=message,fallback=fallback))
+    def test_equal_attack_is_a_trade_offer(self):
+        import chess,chat
+        b=chess.Board('5k2/p3rpqp/3Q2p1/8/8/1PN1P3/P1PP1PPP/5RK1 b - - 2 19')
+        self.assertEqual(chat.why(b,b.parse_san('Qe5')),'Qe5 offers a trade of queens.')
+        self.assertIn('trades help White',chat.standing(b,900)[0])
+    def test_threats_come_before_plans(self):
+        import chess
+        server.engine.init()
+        b=chess.Board()
+        for m in 'e4 e5 Qh5 Nc6 Bc4'.split():b.push_san(m)
+        with patch.object(server.chat.coach,'write',side_effect=RuntimeError()):
+            text=server.chat.answer(server,b.fen(),'What should I do?',(),'b')['message']
+        self.assertIn('White is threatening Qxf7#',text)
+        self.assertIn('It deals with the threat of Qxf7#',text)
     def test_new_scores_are_reported(self):
         with server.engine.connect() as db:pass
         server.engine.init()

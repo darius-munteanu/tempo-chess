@@ -7,6 +7,7 @@ import {api,useData,Avatar,me,FilterKind,pct,Loading,fmtDate,Dot,opp,sideName,Mo
 import {Review} from './review'
 import {Setup,CoachSetup} from './setup'
 import {CoachDock} from './talk'
+import {Notifications} from './notifications'
 import {Play,chessUrl,hasButton} from './play'
 import {Deep} from './deep'
 import {Practice,Session} from './practice'
@@ -150,7 +151,7 @@ function App(){
    }catch(e){toast(e.message)}
  }
  const timer=useRef(),poll=useRef()
- const [off,offline]=useState(false),[updating,startUpdate]=useState(false),[later,postpone]=useState(false)
+ const [off,offline]=useState(false),[updating,startUpdate]=useState(false)
  const toast=m=>{clearTimeout(timer.current);say(m);timer.current=setTimeout(()=>say(''),4200)}
  const update=()=>api('status').then(set).catch(()=>toast('Tempo is offline. Restart the local server.'))
  useEffect(()=>{
@@ -250,12 +251,10 @@ function App(){
  me.name=status.user
  const account=status.user||'Guest'
  const coachSetup=status.coachSetup
- // Both restart Tempo, which closes this window and opens a new one.
- async function reopen(path,body={}){
+ async function restart(){
    startUpdate(true)
-   try{await api(path,body)}catch(e){toast(e.message);startUpdate(false)}
+   try{await api('restart',{})}catch(e){toast(e.message);startUpdate(false)}
  }
- const useBrowser=name=>name!==status.browser&&reopen('browser',{name,data:{...localStorage}})
  const props={go,status,open,train,toast,update,sync,watch,getGame,exploreGame}
  const ready=data.find(g=>g.id===(status.ready||arrival))
  const dismissGame=()=>status.ready?watch({cancel:true}):announce(null)
@@ -263,12 +262,13 @@ function App(){
  const activity=status.sync?'Syncing':status.watch?'Waiting for your game':coachSetup.step?'Downloading AI coach '+Math.floor(100*coachSetup.done/coachSetup.total)+'%':status.analysis?'Reviewing your games':''
  return <>
  <header><div className="nav"><button className="brand" onClick={()=>go('review')}><img src="/tempo.svg" alt=""/>Tempo</button>
- <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>k==='play'&&status.user&&(status.playing||hasButton())?location.assign(status.game_url||chessUrl):go(k)}>{name}</button>)}</nav>
- <div className="profile"><button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={18}/></button>
- <button className="profile-btn" title={'Settings'+(activity&&' · '+activity)} aria-label={'Settings'+(activity&&'. '+activity)} onClick={()=>modal(true)}><Avatar name={account}/>{activity&&<i/>}</button></div>
+ <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,I,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>k==='play'&&status.user&&(status.playing||hasButton())?location.assign(status.game_url||chessUrl):go(k)}><I size={18} strokeWidth={1.9}/>{name}</button>)}</nav>
+ <div className="profile"><button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={17}/><kbd>Ctrl K</kbd></button>
+ <button className="engine-status" title={activity||'Stockfish 19'} onClick={()=>modal(true)}><i className={activity?'working':''}/><span>{status.sync?'Syncing':status.watch?'Waiting':status.analysis?'Reviewing':'Stockfish 19'}</span></button>
+ <button className="profile-btn" title="Settings" aria-label="Settings" onClick={()=>modal(true)}><Avatar name={account}/><ChevronDown size={14}/></button>
+ <Notifications {...{status,update,toast,restart,updating}}/></div>
  </div></header>
  {ready&&!(page==='review'&&start.gid===ready.id)&&<aside className="ready-game" role="status"><button onClick={()=>{dismissGame();open(ready.id)}}>Review game vs {ready[opp(ready.side)]}<ArrowRight size={17}/></button><button aria-label="Dismiss game notice" onClick={dismissGame}>×</button></aside>}
- {status.update.ready&&!later&&<aside className="updated" role="status"><span>Tempo Chess updated. Restart to see what’s new.</span><button className="primary" disabled={updating} onClick={()=>reopen('restart')}>{updating?'Restarting…':'Restart'}</button><button className="icon" aria-label="Later" title="Later" onClick={()=>postpone(true)}>×</button></aside>}
  {status.error&&<div className="warn">{status.error}</div>}
  <PreviewScope key={route}>
  {page==='review'&&start.gid&&<Review {...props} start={start} latest={latestGame}/>}
@@ -278,7 +278,7 @@ function App(){
  {page==='openings'&&<Openings {...props} entry={entry}/>}
  {(page==='practice'||page==='patterns')&&(queue?<Session queue={queue} done={endSession} fromLab={fromLab} returnToGame={history.state?.from==='review'?()=>go('review',{review:{...history.state.lastReview,guided:false}}):null} {...props}/>:<Practice {...props} go={go} patterns={page==='patterns'}/>)}
  {(page==='games'||(page==='review'&&!start.gid))&&<Games {...props} data={data}/>}
- <CoachDock {...{status,update,toast}} chat={chat} setChat={setChat}/>
+ <CoachDock {...{status}} chat={chat} setChat={setChat}/>
  </PreviewScope>
  {finder&&<QuickFind data={data} close={()=>find(false)} {...{go,open,getGame}} archive={q=>go('games',{archive:{q}})}/>}
  {info&&<Modal title="Settings" close={()=>modal(false)}>
@@ -286,7 +286,6 @@ function App(){
  <Setup current={status.user}/>
  <p>{status.reviewed} of {status.total} games reviewed</p>{status.user?<p>{work||(status.last?'Synced '+new Date(status.last*1000).toLocaleString('en-GB'):'Not synced yet')}</p>:work&&<p>{work}</p>}
  {latestGame&&<button className="secondary full" onClick={()=>{modal(false);open(latestGame.id)}}>Latest vs {latestGame[opp(latestGame.side)]} · {new Date(latestGame.ts*1000).toLocaleTimeString('en-GB')} <ArrowRight size={15}/></button>}
- {status.browsers.length>1&&<div className="line browser-choice"><span>Open Tempo in</span><Seg options={[['edge','Edge'],['chrome','Chrome']]} active={status.browser} onChange={useBrowser}/></div>}
  <CoachSetup {...{status,update,toast}}/>
  <details><summary>How scores work</summary><p>Move accuracy uses the Lichess win chance formula. The game score is the mean of those moves. Grades use our own cutoffs, with estimates of rating based on accuracy and starting rating. Conversion covers positions above 75% win chance. Tactics covers large gaps between the top two choices in competitive positions.</p></details>
  <p>Ctrl+K searches. ← and → step through moves.</p>
@@ -296,15 +295,5 @@ function App(){
  {message&&!(ready&&message.startsWith('Checking game '))&&<div className="toast" role="status">{message}</div>}
  </>
 }
-// Pick up progress saved in another browser, the first time Tempo opens in this one.
-async function moveIn(){
- if(new URLSearchParams(location.search).get('window')!=='1')return
- history.replaceState(null,'','/'+location.hash)
- try{
-  const {stamp,data}=await api('handoff')
-  if(!stamp||localStorage.getItem('tempoMoved')===stamp)return
-  for(const [k,v] of Object.entries(data))localStorage.setItem(k,v)
-  localStorage.setItem('tempoMoved',stamp)
- }catch{}
-}
-moveIn().then(()=>createRoot(document.getElementById('root')).render(<App/>))
+history.replaceState(history.state,'',location.href.replace('?window=1',''))
+createRoot(document.getElementById('root')).render(<App/>)

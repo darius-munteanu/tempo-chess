@@ -2,9 +2,8 @@
 and grading happen behind it. Only the standard library is used, to stay quick."""
 import http.client, json, socket, sys, threading, time
 import stop, window
-from paths import CONFIG, DATA, PORT, ROOT
+from paths import DATA, PORT, ROOT
 
-HANDOFF=DATA/'handoff.json'
 SPLASH='''<!doctype html><html lang="en"><meta charset="utf-8"><title>Tempo Chess</title><link rel="icon" href="/chess-icon.svg">
 <style>html{background:#111214;color:#a5a9b2;font:500 15px Inter,Segoe UI,sans-serif}body{margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:22px}
 img{width:88px;animation:rise .5s ease-out both}p{margin:0}i{width:150px;height:3px;border-radius:3px;background:#2b2e34;overflow:hidden}i::after{content:'';display:block;width:40%;height:100%;border-radius:3px;background:#ffcb59;animation:run 1.1s ease-in-out infinite}
@@ -71,7 +70,7 @@ def begin(argv=sys.argv):
                 _,running=ask('GET','/api/status')
                 current=running.get('build')==window.build() or running.get('playing')
                 if current and ask('POST','/api/hold')[0]!=503:
-                    window.show(url,HANDOFF.exists)
+                    window.show(url)
                     sys.exit(0)
                 if not current:
                     stop.close_window()  # It belongs to the older copy.
@@ -83,7 +82,6 @@ def begin(argv=sys.argv):
             time.sleep(.05)
         else:sys.exit('Another program is using port '+str(PORT))
     opener=None
-    # The first run after an upgrade collects saved progress, which needs the real server.
-    if '--app' in argv and (HANDOFF.exists() or window.profile().exists() or not CONFIG.exists()) and window.browser():
-        opener=threading.Thread(target=window.show,args=(url,HANDOFF.exists),daemon=True);opener.start()
+    if '--app' in argv and window.find('msedge.exe'):
+        opener=threading.Thread(target=window.show,args=(url,),daemon=True);opener.start()
     return sock,Splash(sock),opener

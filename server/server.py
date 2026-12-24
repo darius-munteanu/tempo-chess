@@ -13,9 +13,9 @@ import chat, update, window
 import library, engine, study, training, coach, coach_setup, sync, chess, setups
 from library import ROOT, DATA,key,USER
 
-from paths import APP, EXTENSION as EXTENSION_FOLDER, LAUNCH, PORT
+from paths import APP, LAUNCH, PORT
 
-VERSION='1.6.0'
+VERSION='1.0.0'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -244,7 +244,7 @@ async def local(request:Request,call_next):
 @app.get('/api/status')
 def state():
     active=current_watch()
-    return dict({**status,'build':BUILD,'playing':game_on(),'game_url':'https://www.chess.com'+playing['path'] if game_on() else '','extension':str(EXTENSION_FOLDER),'browser':window.browser(),'browsers':[n for n,f in window.PROGRAMS.items() if window.find(f)],'interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
+    return dict({**status,'build':BUILD,'playing':game_on(),'game_url':'https://www.chess.com'+playing['path'] if game_on() else '','interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
       watch={k:active[k] for k in ('gid','tc','until')} if active else None,
       jobs=jobs.copy(),last=last_sync(),coach=coach.device if coach.available() else '',coachSetup=coach_setup.status(),update=update.status(),user=USER,setup=not sync.SETUP_DONE,app=VERSION,
       reviewed=sum(r is not None for r in grades.values()),total=len(games),excluded=excluded)
@@ -502,24 +502,10 @@ def coach_action(action:str):
         if not (coach_setup.begin if action=='install' else coach_setup.remove)():raise HTTPException(409,'Coach setup is already running.')
     else:raise HTTPException(404,'Unknown action')
     return True
-def restart():
+@app.post('/api/restart')
+def restart_app():
     if game_on():raise HTTPException(409,'Finish your game first.')
     subprocess.Popen([sys.executable,str(LAUNCH),'--app','--restart'],cwd=APP,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-    return True
-@app.post('/api/restart')
-def restart_app():return restart()
-@app.post('/api/browser')
-def choose_browser(data:dict):
-    """Move Tempo's window to Edge or Chrome, along with the progress saved in it."""
-    name=data.get('name')
-    if name not in window.PROGRAMS or not window.find(window.PROGRAMS[name]):raise HTTPException(400,'That browser is not installed.')
-    if game_on():raise HTTPException(409,'Finish your game first.')
-    keep_progress(data)
-    window.CHOICE.write_text(name)
-    return restart()
-@app.post('/api/extensions')
-def extensions_page():
-    window.open_extensions()
     return True
 @app.post('/api/stop')
 def shutdown():
@@ -527,19 +513,7 @@ def shutdown():
     wake.set()
     service.should_exit=True
     return True
-# Progress kept by the everyday browser, for the first run of Tempo's own window.
 BUILD=window.build()
-HANDOFF=DATA/'handoff.json'
-def keep_progress(data):
-    kept={str(k):v for k,v in (data.get('data') or {}).items() if re.match(r'run:|tempo(?!Moved)|drillEval$',str(k)) and isinstance(v,str)}
-    HANDOFF.write_text(json.dumps(dict(stamp=str(time.time()),data=kept)),'utf8')
-@app.post('/api/handoff')
-def hand_over(data:dict):
-    if not HANDOFF.exists():keep_progress(data)
-    return True
-@app.get('/api/handoff')
-def handed_over():
-    return json.loads(HANDOFF.read_text('utf8')) if HANDOFF.exists() else {}
 @app.post('/api/window')
 def new_window():
     bg(open_ui,'http://127.0.0.1:'+str(PORT))
@@ -553,7 +527,7 @@ app.mount("/",StaticFiles(directory=ROOT/'dist',html=True,check_dir=False),name=
 def open_ui(url):
     """Tempo's own window, or a normal browser tab if Edge is missing."""
     hold[0]=time.monotonic()+20
-    if not window.show(url,lambda:HANDOFF.exists()):webbrowser.open(url)
+    if not window.show(url):webbrowser.open(url)
 
 hold=[0.0]
 @app.post('/api/hold')
