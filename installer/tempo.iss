@@ -28,26 +28,29 @@ CloseApplications=no
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [InstallDelete]
+; Versions before 1.6 kept one copy of the program in the main folder.
 Type: filesandordirs; Name: "{app}\packages"
-Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\dist"
-Type: filesandordirs; Name: "{app}\server"
 Type: filesandordirs; Name: "{app}\extension"
-; Versions before 1.2 kept the code in the main folder.
+Type: filesandordirs; Name: "{app}\engine"
+Type: filesandordirs; Name: "{app}\assets"; Check: OldLayout
+Type: filesandordirs; Name: "{app}\server"; Check: OldLayout
 Type: files; Name: "{app}\*.py"
 Type: filesandordirs; Name: "{app}\__pycache__"
 
 [Files]
-Source: "build\app\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+; Tempo runs on this Python, so a background update leaves it alone.
+Source: "build\app\python\*"; DestDir: "{app}\python"; Flags: recursesubdirs onlyifdoesntexist
+Source: "build\app\*"; DestDir: "{app}"; Excludes: "\python\*"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-; AppUserModelID must match APP_ID in window.py.
+; AppUserModelID must match app_id('edge') in window.py.
 Name: "{autoprograms}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "MSEdge.127.0.0.1_/.browser.Default"
 Name: "{autodesktop}\Tempo Chess"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; IconFilename: "{app}\assets\chess.ico"; AppUserModelID: "MSEdge.127.0.0.1_/.browser.Default"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Tempo Chess}"; Flags: nowait postinstall skipifsilent
-; Updates started from inside Tempo open it again.
+; Tempo 1.5 closes itself to update, so open it again.
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\server.py"" --app"; WorkingDir: "{app}"; Flags: nowait; Check: IsUpdate
 
 [UninstallRun]
@@ -55,14 +58,19 @@ Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\server\stop.py"""; Ru
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\server"
-Type: filesandordirs; Name: "{app}\extension"
-Type: filesandordirs; Name: "{app}\packages"
+Type: filesandordirs; Name: "{app}\versions"
 Type: filesandordirs; Name: "{app}\python"
+Type: files; Name: "{app}\current.txt"
 
 [Code]
 function IsUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+function OldLayout: Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{app}\current.txt'));
 end;
 
 procedure StopServer(Script: String);
@@ -75,10 +83,20 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  { An upgrade cannot replace files while the old server is running. }
-  StopServer(ExpandConstant('{app}\server\stop.py'));
-  StopServer(ExpandConstant('{app}\stop.py'));
+  { A background update adds a new folder beside the running version. }
+  if OldLayout or (ExpandConstant('{param:BACKGROUND|0}') <> '1') then
+  begin
+    StopServer(ExpandConstant('{app}\server\stop.py'));
+    StopServer(ExpandConstant('{app}\stop.py'));
+  end;
   Result := '';
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  { Written last, so shortcuts keep opening the old version until the new one is complete. }
+  if Step = ssPostInstall then
+    SaveStringToFile(ExpandConstant('{app}\current.txt'), '{#AppVersion}', False);
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);

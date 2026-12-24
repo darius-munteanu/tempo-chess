@@ -1,7 +1,7 @@
-"""Fetch new releases from GitHub in the background. Nothing is installed until the player asks."""
-import hashlib, re, subprocess, traceback
+"""Fetch and install new releases in the background. The new version is used from the next start."""
+import hashlib, re, shutil, subprocess, traceback
 import requests
-from paths import DATA, ROOT
+from paths import APP, DATA, INSTALLED, ROOT
 
 LATEST='https://api.github.com/repos/darius-munteanu/tempo-chess/releases/latest'
 FILES='https://github.com/darius-munteanu/tempo-chess/releases/download/'
@@ -41,12 +41,21 @@ def check(current):
                 part.unlink()
                 raise ValueError('The update did not match its checksum')
             part.replace(path)
-        _ready.update(version=version,path=path,digest=want)
+    install(path,want,version)
+
+def install(path,want,version):
+    """Each version has its own folder, so this is safe while Tempo is running."""
+    if digest(path)!=want:raise ValueError('The update changed after it was downloaded')
+    subprocess.run([str(path),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/BACKGROUND=1'],timeout=900)
+    if (APP/'current.txt').read_text().strip()!=version:raise RuntimeError('The update could not be installed')
+    _ready['version']=version
+    path.unlink(missing_ok=True)
 
 def loop(current,stop):
-    if not (ROOT/'unins000.exe').exists():return  # Running from source.
-    for f in FOLDER.glob('*'):
-        if number(f.name.removeprefix('Tempo-Setup-').split('.exe')[0])<=number(current):f.unlink(missing_ok=True)
+    if not INSTALLED:return  # Running from source.
+    shutil.rmtree(FOLDER,ignore_errors=True)
+    for old in (APP/'versions').glob('*'):
+        if number(old.name)<number(current):shutil.rmtree(old,ignore_errors=True)
     wait=10
     while not stop.wait(wait):
         wait=EVERY
@@ -54,12 +63,3 @@ def loop(current,stop):
         except Exception as e:
             if not isinstance(e,requests.RequestException):traceback.print_exc()
             wait=1800
-
-def install():
-    """Start the installer. It closes Tempo, replaces it and opens it again."""
-    if not _ready or not _ready['path'].exists() or digest(_ready['path'])!=_ready['digest']:
-        _ready.clear()
-        return False
-    subprocess.Popen([str(_ready['path']),'/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1'],close_fds=True,
-        creationflags=getattr(subprocess,'DETACHED_PROCESS',0)|getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0))
-    return True

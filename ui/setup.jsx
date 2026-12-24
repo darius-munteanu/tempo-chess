@@ -53,7 +53,7 @@ export function Setup({first=false,current=''}){
  </form>
  if(!first)return form
  return <div className="finish card setup"><img src="/chess-icon.svg" alt="" width="84" height="84"/><h1>Welcome to Tempo</h1>
- <p>Tempo downloads your public games and reviews them with Stockfish on this computer. No password is needed.</p>
+ <p>Tempo downloads your public games and reviews them with Stockfish on this computer.</p>
  {form}
  <button className="link" disabled={busy} onClick={()=>save('')}>Continue without an account and import PGN files</button></div>
 }
@@ -71,11 +71,11 @@ export function CoachSetup({status,update,toast}){
  <progress aria-label="Coach download" max={c.total} value={c.done}/>
  {c.step==='Downloading'&&<button className="secondary" onClick={()=>run('cancel')}>Pause</button>}
  </>:c.installed?<>
- <p>Installed · {status.coach}. A local model picks the most useful coaching notes for your question. It frees its memory after five idle minutes.</p>
+ <p>Installed · {status.coach}. Runs on your PC.</p>
  {asked?<div className="row"><button className="secondary" onClick={()=>run('remove')}>Remove the coach</button><button className="link" onClick={()=>ask(false)}>Keep it</button></div>
  :<button className="link" onClick={()=>ask(true)}>Remove to free space</button>}
  </>:<>
- <p>The coach answers from engine notes. An optional local model can choose the most useful notes for each question. It is a {gb(c.total)} GB download, runs on this computer and works best with a graphics card.</p>
+ <p>Fuller answers about your games and positions. {gb(c.total)} GB download, runs on your PC.</p>
  <div className="row"><button className="secondary" onClick={()=>run('install')}><Download size={15}/>{c.partial?'Resume download':'Install AI coach'}</button>
  {c.partial&&<button className="link" onClick={()=>run('remove')}>Discard download</button>}</div>
  </>}

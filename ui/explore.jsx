@@ -120,6 +120,6 @@ export function CustomLine({replay,ready=true}){
  })}
  {over&&<p>{v.cp?'Checkmate.':'This position is a draw.'}</p>}</>:live.failed?<p>{live.failed}</p>:<Loading text="Stockfish is thinking…"/>}
  </div>
- <small>Play either side on the board, or click a Stockfish move to follow it. This does not affect your score.</small>
+ <small>Play either side on the board, or click a Stockfish move to follow it.</small>
  </div>
 }

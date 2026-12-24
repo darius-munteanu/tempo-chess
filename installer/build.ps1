@@ -35,20 +35,23 @@ Set-Content "$app\python\python312._pth" "python312.zip`n.`n..\server`n..\packag
 Invoke-Step { py -3.12 -m pip install --quiet --disable-pip-version-check --no-compile --target "$app\packages" -r requirements.txt }
 if (Test-Path "$app\packages\bin") { Remove-Item "$app\packages\bin" -Recurse }
 
-New-Item -ItemType Directory "$app\server" | Out-Null
-Get-ChildItem server\*.py -Exclude build_reference.py | Copy-Item -Destination "$app\server"
-Copy-Item assets, dist, extension $app -Recurse
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$code = "$app\versions\$version"
+New-Item -ItemType Directory "$app\server", "$app\assets", "$code\server" | Out-Null
+Copy-Item installer\launcher\*.py "$app\server"
+Copy-Item assets\chess.ico "$app\assets"
+Move-Item "$app\packages" $code
+Get-ChildItem server\*.py -Exclude build_reference.py | Copy-Item -Destination "$code\server"
+Copy-Item assets, dist, extension, engine $code -Recurse
 # Edge writes this when it loads the extension from source.
-Remove-Item "$app\extension\_metadata" -Recurse -ErrorAction SilentlyContinue
-Copy-Item engine $app -Recurse
-Remove-Item "$app\engine\stockfish\wiki" -Recurse -ErrorAction SilentlyContinue
+Remove-Item "$code\extension\_metadata" -Recurse -ErrorAction SilentlyContinue
+Remove-Item "$code\engine\stockfish\wiki" -Recurse -ErrorAction SilentlyContinue
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md, README.md $app
 Copy-Item ui\public\pieces\LICENSE.txt "$app\licenses\chessnut-pieces.txt"
 foreach ($name in 'react', 'react-dom', 'scheduler', 'chess.js', 'lucide-react', '@fontsource-variable/inter', '@fontsource-variable/manrope') {
     Copy-Item "node_modules\$name\LICENSE" "$app\licenses\$($name -replace '[@/]', '_').txt"
 }
 
-$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Install Inno Setup 6: winget install JRSoftware.InnoSetup' }
 Invoke-Step { & $iscc /Qp "/DAppVersion=$version" installer\tempo.iss }

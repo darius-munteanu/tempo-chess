@@ -156,9 +156,21 @@ class OwnWindow(unittest.TestCase):
         from pathlib import Path
         with tempfile.TemporaryDirectory() as d, patch.object(server,'HANDOFF',Path(d)/'h.json'):
             self.assertEqual(server.handed_over(),{})
-            server.hand_over({'data':{'tempoSeen':'1','run:a':'2','drillEval':'1','secret':'x','tempoBad':5}})
+            server.hand_over({'data':{'tempoSeen':'1','run:a':'2','drillEval':'1','secret':'x','tempoBad':5,'tempoMoved':'9'}})
             server.hand_over({'data':{'tempoSeen':'later'}})
-            self.assertEqual(server.handed_over(),{'tempoSeen':'1','run:a':'2','drillEval':'1'})
+            self.assertEqual(server.handed_over()['data'],{'tempoSeen':'1','run:a':'2','drillEval':'1'})
+    def test_changing_browser_keeps_progress(self):
+        w=server.window
+        with patch.object(w,'find',lambda n:n),patch.object(server.subprocess,'Popen') as run:
+            self.assertEqual(w.browser(),'edge')
+            server.choose_browser({'name':'chrome','data':{'tempoSeen':'7'}})
+            self.addCleanup(w.CHOICE.unlink);self.addCleanup(server.HANDOFF.unlink)
+            self.assertIn('--restart',run.call_args.args[0])
+            self.assertEqual((w.browser(),server.handed_over()['data']),('chrome',{'tempoSeen':'7'}))
+            self.assertFalse(any('load-extension' in a for a in w.arguments('x','chrome')))
+        with patch.object(w,'find',lambda n:n if n=='msedge.exe' else None):
+            self.assertEqual(w.browser(),'edge')
+            with self.assertRaises(HTTPException):server.choose_browser({'name':'chrome'})
 
 class OpenPosition(unittest.TestCase):
     def test_breaks_are_real_pawn_breaks(self):
@@ -217,7 +229,7 @@ class Public(unittest.TestCase):
             for port in __import__('re').findall(r'127\.0\.0\.1:(\d+)',f.read_text('utf8')):self.assertEqual(int(port),server.PORT,f.name)
     def test_shortcuts_share_the_window_icon(self):
         iss=(server.ROOT/'installer'/'tempo.iss').read_text('utf8')
-        self.assertEqual(iss.count('AppUserModelID: "'+server.window.APP_ID+'"'),2)
+        self.assertEqual(iss.count('AppUserModelID: "'+server.window.app_id('edge')+'"'),2)
     def test_chat_answers_without_a_model(self):
         with patch.object(server.chat,'gather',return_value=(__import__('chess').Board(),['One.','Two.'],[])):
             r=server.chat.answer(server,__import__('chess').STARTING_FEN,'What now?')

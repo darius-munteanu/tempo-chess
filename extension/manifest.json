@@ -2,7 +2,7 @@
  "manifest_version": 3,
  "name": "Tempo Chess for Chess.com",
  "version": "1.0",
- "description": "Adds an Analyse in Tempo button to your finished Chess.com games, and hides adverts in the Tempo window.",
+ "description": "Analyse in Tempo button and ad removal for Chess.com.",
  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvSvTvyy1fALthMh/iUU1/GfZYOjPf19Q9kv4ERjRe+r0ZL/e/aZdeckPyQAR+m9rP4aFkF7pcFkkbybEnE5LItmWTDiPdNuNrSJ/UhFC1hEpXAAtyhIcoP8XOjDdmIKApbUt0Z1wmLOWBD/cGS+sVVLHluJdZVfsMEql2ryhyDv8GUCu00FOy4oYbsGn/W8vvjENJYG2MSCvrE6W43roF3YNXRBSBRTgVY6323FyzKrDjst6wsZ8YkaO1/rTmk1HbnB3tDXjx4CtdVNqwcIXLnr9Z/8Z+nnr4AVxC+WL1+1MDBKnPp67VQnMAXTGCBYIbtt5JKm3YY1lFAQgZckCxQIDAQAB",
  "icons": {
   "128": "icon.png"

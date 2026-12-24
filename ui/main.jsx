@@ -150,7 +150,7 @@ function App(){
    }catch(e){toast(e.message)}
  }
  const timer=useRef(),poll=useRef()
- const [off,offline]=useState(false),[updating,startUpdate]=useState(false)
+ const [off,offline]=useState(false),[updating,startUpdate]=useState(false),[later,postpone]=useState(false)
  const toast=m=>{clearTimeout(timer.current);say(m);timer.current=setTimeout(()=>say(''),4200)}
  const update=()=>api('status').then(set).catch(()=>toast('Tempo is offline. Restart the local server.'))
  useEffect(()=>{
@@ -250,10 +250,12 @@ function App(){
  me.name=status.user
  const account=status.user||'Guest'
  const coachSetup=status.coachSetup
- async function updateApp(){
+ // Both restart Tempo, which closes this window and opens a new one.
+ async function reopen(path,body={}){
    startUpdate(true)
-   try{await api('update',{})}catch(e){toast(e.message);startUpdate(false)}
+   try{await api(path,body)}catch(e){toast(e.message);startUpdate(false)}
  }
+ const useBrowser=name=>name!==status.browser&&reopen('browser',{name,data:{...localStorage}})
  const props={go,status,open,train,toast,update,sync,watch,getGame,exploreGame}
  const ready=data.find(g=>g.id===(status.ready||arrival))
  const dismissGame=()=>status.ready?watch({cancel:true}):announce(null)
@@ -262,11 +264,11 @@ function App(){
  return <>
  <header><div className="nav"><button className="brand" onClick={()=>go('review')}><img src="/tempo.svg" alt=""/>Tempo</button>
  <nav aria-label="Main">{pages.filter(([k])=>k!=='patterns').map(([k,,name])=><button key={k} aria-current={(page==='patterns'?'practice':page)===k?'page':undefined} title={name} className={(page==='patterns'?'practice':page)===k?'sel':''} onClick={()=>k==='play'&&status.user&&(status.playing||hasButton())?location.assign(status.game_url||chessUrl):go(k)}>{name}</button>)}</nav>
- <div className="profile">{status.update.ready&&<button className="update-ready" disabled={updating} title={'Version '+status.update.ready+' is downloaded. Tempo will close and open again.'} onClick={updateApp}>{updating?'Updating…':'Update ready'}</button>}
- <button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={18}/></button>
+ <div className="profile"><button className="quick-trigger" onClick={()=>find(true)} aria-label="Quick find" title="Find games and pages (Ctrl+K)" aria-keyshortcuts="Control+k Meta+k"><Search size={18}/></button>
  <button className="profile-btn" title={'Settings'+(activity&&' · '+activity)} aria-label={'Settings'+(activity&&'. '+activity)} onClick={()=>modal(true)}><Avatar name={account}/>{activity&&<i/>}</button></div>
  </div></header>
  {ready&&!(page==='review'&&start.gid===ready.id)&&<aside className="ready-game" role="status"><button onClick={()=>{dismissGame();open(ready.id)}}>Review game vs {ready[opp(ready.side)]}<ArrowRight size={17}/></button><button aria-label="Dismiss game notice" onClick={dismissGame}>×</button></aside>}
+ {status.update.ready&&!later&&<aside className="updated" role="status"><span>Tempo Chess updated. Restart to see what’s new.</span><button className="primary" disabled={updating} onClick={()=>reopen('restart')}>{updating?'Restarting…':'Restart'}</button><button className="icon" aria-label="Later" title="Later" onClick={()=>postpone(true)}>×</button></aside>}
  {status.error&&<div className="warn">{status.error}</div>}
  <PreviewScope key={route}>
  {page==='review'&&start.gid&&<Review {...props} start={start} latest={latestGame}/>}
@@ -279,31 +281,30 @@ function App(){
  <CoachDock {...{status,update,toast}} chat={chat} setChat={setChat}/>
  </PreviewScope>
  {finder&&<QuickFind data={data} close={()=>find(false)} {...{go,open,getGame}} archive={q=>go('games',{archive:{q}})}/>}
- {info&&<Modal title="Local workspace" close={()=>modal(false)}>
+ {info&&<Modal title="Settings" close={()=>modal(false)}>
  <div className="line"><div className="row"><Avatar name={account}/><b>{account}</b></div>{status.user&&<button className="secondary" onClick={sync} disabled={!!status.sync}><RefreshCw size={15}/>Sync now</button>}</div>
  <Setup current={status.user}/>
- <p>{status.reviewed} / {status.total} games reviewed · {status.excluded.length} non-standard games or unreadable records kept in the archive.</p>{status.user?<p>{work||(status.last?'Synced '+new Date(status.last*1000).toLocaleString('en-GB'):'Not synced yet')}. Automatic checks every {status.interval||30} seconds.</p>:work&&<p>{work}</p>}
+ <p>{status.reviewed} of {status.total} games reviewed</p>{status.user?<p>{work||(status.last?'Synced '+new Date(status.last*1000).toLocaleString('en-GB'):'Not synced yet')}</p>:work&&<p>{work}</p>}
  {latestGame&&<button className="secondary full" onClick={()=>{modal(false);open(latestGame.id)}}>Latest vs {latestGame[opp(latestGame.side)]} · {new Date(latestGame.ts*1000).toLocaleTimeString('en-GB')} <ArrowRight size={15}/></button>}
- <p>Sync now checks immediately. Chess.com can take time to publish a finished game. Paste its link into Games to check for that game.</p>
- <h3>Analysis</h3><p>Stockfish 19 on CPU. The archive scan uses 22k nodes per position, 180k for frequent openings and recent games, and 520k for deep scans. Evaluations are from White’s perspective.</p>
+ {status.browsers.length>1&&<div className="line browser-choice"><span>Open Tempo in</span><Seg options={[['edge','Edge'],['chrome','Chrome']]} active={status.browser} onChange={useBrowser}/></div>}
  <CoachSetup {...{status,update,toast}}/>
- <details><summary>How scores work</summary><p>Move accuracy uses the Lichess win chance formula. The game score is the mean of those moves. Grades use our own cutoffs, with estimates of rating based on accuracy and starting rating. These scores do not reproduce any site’s ratings. Conversion covers positions above 75% win chance. Tactics covers large gaps between the top two choices in competitive positions.</p></details>
- <p>Ctrl+K opens Quick find. Use ← and → to step through moves. Tab onto the board to explore with arrow keys and Enter, or click or drag a piece. Esc cancels a selection or leaves a variation.</p>
- <button className="secondary" onClick={async()=>{await api('stop',{});clearInterval(poll.current);offline(true)}}>Shut down local server</button>
- <p><small>Tempo Chess {status.app}{status.update.ready&&' · '+status.update.ready+' is ready to install'}</small></p>
+ <details><summary>How scores work</summary><p>Move accuracy uses the Lichess win chance formula. The game score is the mean of those moves. Grades use our own cutoffs, with estimates of rating based on accuracy and starting rating. Conversion covers positions above 75% win chance. Tactics covers large gaps between the top two choices in competitive positions.</p></details>
+ <p>Ctrl+K searches. ← and → step through moves.</p>
+ <button className="secondary" onClick={async()=>{await api('stop',{});clearInterval(poll.current);offline(true)}}>Close Tempo</button>
+ <p><small>Tempo Chess {status.app}{status.update.ready&&' · '+status.update.ready+' is ready. Restart to use it'}</small></p>
  </Modal>}
  {message&&!(ready&&message.startsWith('Checking game '))&&<div className="toast" role="status">{message}</div>}
  </>
 }
-// The first time Tempo runs in its own window, pick up the progress saved elsewhere.
+// Pick up progress saved in another browser, the first time Tempo opens in this one.
 async function moveIn(){
  if(new URLSearchParams(location.search).get('window')!=='1')return
  history.replaceState(null,'','/'+location.hash)
  try{
-  if(localStorage.getItem('tempoMoved'))return
-  const saved=await api('handoff')
-  for(const [k,v] of Object.entries(saved))if(localStorage.getItem(k)===null)localStorage.setItem(k,v)
-  localStorage.setItem('tempoMoved','1')
+  const {stamp,data}=await api('handoff')
+  if(!stamp||localStorage.getItem('tempoMoved')===stamp)return
+  for(const [k,v] of Object.entries(data))localStorage.setItem(k,v)
+  localStorage.setItem('tempoMoved',stamp)
  }catch{}
 }
 moveIn().then(()=>createRoot(document.getElementById('root')).render(<App/>))

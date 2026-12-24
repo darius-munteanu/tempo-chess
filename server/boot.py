@@ -1,7 +1,7 @@
 """Starting Tempo. The window opens at once with a loading page, and the slow imports
 and grading happen behind it. Only the standard library is used, to stay quick."""
 import http.client, json, socket, sys, threading, time
-import window
+import stop, window
 from paths import CONFIG, DATA, PORT, ROOT
 
 HANDOFF=DATA/'handoff.json'
@@ -59,7 +59,12 @@ def begin(argv=sys.argv):
     sock=claim()
     if not sock:
         # After an account change the previous process is already closing, so just wait for it.
-        if '--replace' not in argv:
+        if '--restart' in argv:
+            try:
+                stop.close_window()
+                ask('POST','/api/stop')
+            except (OSError,ValueError,stop.subprocess.SubprocessError,http.client.HTTPException):pass  # Closing the window stops it too.
+        elif '--replace' not in argv:
             try:
                 code,_=ask('GET','/api/ping')
                 if code==503:sys.exit(0)  # A second click while the first is still starting.
@@ -68,8 +73,10 @@ def begin(argv=sys.argv):
                 if current and ask('POST','/api/hold')[0]!=503:
                     window.show(url,HANDOFF.exists)
                     sys.exit(0)
-                if not current:ask('POST','/api/stop')
-            except (OSError,ValueError,AttributeError,http.client.HTTPException) as e:print('Older copy:',type(e).__name__,e)
+                if not current:
+                    stop.close_window()  # It belongs to the older copy.
+                    ask('POST','/api/stop')
+            except (OSError,ValueError,AttributeError,stop.subprocess.SubprocessError,http.client.HTTPException) as e:print('Older copy:',type(e).__name__,e)
         for _ in range(600):
             sock=claim()
             if sock:break
@@ -77,6 +84,6 @@ def begin(argv=sys.argv):
         else:sys.exit('Another program is using port '+str(PORT))
     opener=None
     # The first run after an upgrade collects saved progress, which needs the real server.
-    if '--app' in argv and (HANDOFF.exists() or window.PROFILE.exists() or not CONFIG.exists()) and window.find('msedge.exe'):
+    if '--app' in argv and (HANDOFF.exists() or window.profile().exists() or not CONFIG.exists()) and window.browser():
         opener=threading.Thread(target=window.show,args=(url,HANDOFF.exists),daemon=True);opener.start()
     return sock,Splash(sock),opener

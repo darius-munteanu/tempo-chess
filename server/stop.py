@@ -6,11 +6,11 @@ def listening():
         s.settimeout(1)
         return s.connect_ex(('127.0.0.1',PORT))==0
 def close_window():
-    """Edge keeps Tempo's browser profile locked while its window is open. Other Edge windows are left alone."""
-    script="""$p=Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:TEMPO_PROFILE) }
+    """The browser keeps Tempo's profile locked while its window is open. Other windows are left alone."""
+    script="""$p=Get-CimInstance Win32_Process -Filter "Name='msedge.exe' or Name='chrome.exe'" | Where-Object { $_.CommandLine -and ($_.CommandLine.Contains($env:TEMPO_DATA_FOLDER+'\\browser') -or $_.CommandLine.Contains($env:TEMPO_DATA_FOLDER+'\\chrome')) }
 $p | ForEach-Object { $w=Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; if($w.MainWindowHandle -ne 0){ $null=$w.CloseMainWindow() } }
 if($p){ Wait-Process -Id $p.ProcessId -Timeout 5 -ErrorAction SilentlyContinue; Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }"""
-    subprocess.run(['powershell','-NoProfile','-Command',script],env={**os.environ,'TEMPO_PROFILE':str(DATA/'browser')},
+    subprocess.run(['powershell','-NoProfile','-Command',script],env={**os.environ,'TEMPO_DATA_FOLDER':str(DATA)},
         creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=30)
 if __name__=='__main__':
     try:close_window()
