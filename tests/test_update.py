@@ -25,6 +25,13 @@ class Update(unittest.TestCase):
             if self.works:(update.APP/'current.txt').write_text(version)
         with patch.object(update.requests,'Session',return_value=http),patch.object(update.subprocess,'run',installer):update.check('1.5.0')
         return http.get.call_count
+    def test_checks_every_half_hour_but_not_during_a_game(self):
+        from unittest.mock import Mock
+        stop=Mock();stop.wait.side_effect=[False,False,False,True]
+        with patch.object(update,'INSTALLED',True),patch.object(update,'APP',pathlib.Path('missing')),patch.object(update.shutil,'rmtree'),patch.object(update,'check') as check:
+            update.loop('1.0.0',stop,Mock(side_effect=[True,False,False]))
+        self.assertEqual(check.call_count,2)
+        self.assertEqual([c.args[0] for c in stop.wait.call_args_list],[10,60,1800,1800])
     def test_newer_release_is_installed_quietly(self):
         self.assertEqual(self.check(),2)
         self.assertEqual(update.status(),dict(ready='9.0.0'))

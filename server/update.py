@@ -6,7 +6,7 @@ from paths import APP, DATA, INSTALLED, ROOT
 LATEST='https://api.github.com/repos/darius-munteanu/tempo-chess/releases/latest'
 FILES='https://github.com/darius-munteanu/tempo-chess/releases/download/'
 FOLDER=DATA/'updates'
-EVERY=6*3600
+EVERY=30*60
 _ready={}
 
 def status():return dict(ready=_ready.get('version',''))
@@ -51,15 +51,17 @@ def install(path,want,version):
     _ready['version']=version
     path.unlink(missing_ok=True)
 
-def loop(current,stop):
+def loop(current,stop,busy=lambda:False):
     if not INSTALLED:return  # Running from source.
     shutil.rmtree(FOLDER,ignore_errors=True)
     for old in (APP/'versions').glob('*'):
         if number(old.name)<number(current):shutil.rmtree(old,ignore_errors=True)
     wait=10
     while not stop.wait(wait):
+        if busy():
+            wait=60  # Install after the game.
+            continue
         wait=EVERY
         try:check(current)
         except Exception as e:
             if not isinstance(e,requests.RequestException):traceback.print_exc()
-            wait=1800

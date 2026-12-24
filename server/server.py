@@ -15,7 +15,7 @@ from library import ROOT, DATA,key,USER
 
 from paths import APP, LAUNCH, PORT
 
-VERSION='1.0.1'
+VERSION='1.0.2'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -660,7 +660,7 @@ def main(sock,splash,opener,argv=sys.argv):
     bg(analysis_loop)
     bg(sync_loop)
     bg(live_loop)
-    bg(update.loop,VERSION,stop)
+    bg(update.loop,VERSION,stop,game_on)
     bg(window_loop,opener)
     service=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=PORT,access_log=False))
     if not opener and ('--open' in argv or '--app' in argv):
