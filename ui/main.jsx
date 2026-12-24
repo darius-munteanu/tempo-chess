@@ -8,6 +8,7 @@ import {Review} from './review'
 import {Setup,CoachSetup,LoggedIn} from './setup'
 import {CoachDock} from './talk'
 import {Notifications} from './notifications'
+import {Tour,tourDue} from './tour'
 import {Play,chessUrl,hasButton} from './play'
 import {Deep} from './deep'
 import {Practice,Session} from './practice'
@@ -152,6 +153,7 @@ function App(){
  }
  const timer=useRef(),poll=useRef()
  const [off,offline]=useState(false),[updating,startUpdate]=useState(false)
+ const [tour,showTour]=useState(tourDue)
  const toast=m=>{clearTimeout(timer.current);say(m);timer.current=setTimeout(()=>say(''),4200)}
  const update=()=>api('status').then(set).catch(()=>toast('Tempo is offline. Restart the local server.'))
  useEffect(()=>{
@@ -291,9 +293,11 @@ function App(){
  <CoachSetup {...{status,update,toast}}/>
  <details><summary>How scores work</summary><p>Move accuracy uses the Lichess win chance formula. The game score is the mean of those moves. Grades use our own cutoffs, with estimates of rating based on accuracy and starting rating. Conversion covers positions above 75% win chance. Tactics covers large gaps between the top two choices in competitive positions.</p></details>
  <p>Ctrl+K searches. ← and → step through moves.</p>
+ <button className="link" onClick={()=>{modal(false);showTour(true)}}>Show the tour</button>
  <button className="secondary" onClick={async()=>{await api('stop',{});clearInterval(poll.current);offline(true)}}>Close Tempo</button>
  <p><small>Tempo Chess {status.app}{status.update.ready&&' · '+status.update.ready+' is ready. Restart to use it'}</small></p>
  </Modal>}
+ {tour&&<Tour {...{status,go}} done={()=>showTour(false)}/>}
  {message&&!(ready&&message.startsWith('Checking game '))&&<div className="toast" role="status">{message}</div>}
  </>
 }

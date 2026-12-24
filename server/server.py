@@ -15,7 +15,7 @@ from library import ROOT, DATA,key,USER
 
 from paths import APP, LAUNCH, PORT
 
-VERSION='1.0.2'
+VERSION='1.0.3'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}

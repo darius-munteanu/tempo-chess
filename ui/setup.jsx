@@ -2,14 +2,16 @@ import React,{useEffect,useState} from 'react'
 import {ArrowRight,Download,LoaderCircle} from 'lucide-react'
 import {api,Avatar,fmtDate} from './ui'
 import {hasButton} from './play'
+import {planTour} from './tour'
 
 // Changing account restarts the local server, so wait until the new one answers.
 async function choose(user){
+ const {setup:first}=await api('status')
  const name=await api('setup',{user})
  for(let i=0;i<120;i++){
    await new Promise(resolve=>setTimeout(resolve,500))
    const s=await api('status').catch(()=>null)
-   if(s&&!s.setup&&s.user===name){location.replace('/?account='+encodeURIComponent(name||'guest')+'#games');return}
+   if(s&&!s.setup&&s.user===name){if(first)planTour();location.replace('/?account='+encodeURIComponent(name||'guest')+'#games');return}
  }
  throw Error('Tempo did not restart. Open it again from the Start menu.')
 }
