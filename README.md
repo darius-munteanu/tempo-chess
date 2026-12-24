@@ -4,11 +4,14 @@ Free all-in-one app for chess improvements: free analysis, opening study, puzzle
 
 ## Install
 
-1. Download **Tempo-Setup** from the [latest release](https://github.com/darius-munteanu/tempo-chess/releases/latest) and run it. You need 64-bit Windows 10 or 11 with Microsoft Edge.
-2. Open **Tempo Chess** from the Start menu.
-3. Type your Chess.com username and pick your profile, or choose **Log in with Chess.com**.
+1. Download **Tempo-Setup** from the [latest release](https://github.com/darius-munteanu/tempo-chess/releases/latest). You need 64-bit Windows 10 or 11 with Microsoft Edge.
+2. If Edge says it "isn't commonly downloaded", choose **⋯ → Keep**, then the arrow beside **Delete → Keep anyway**.
 
-If Windows shows "Windows protected your PC", choose **More info → Run anyway**.
+   <img src="docs/install-keep.png" alt="Edge downloads menu with Keep" width="400"> <img src="docs/install-keep-anyway.png" alt="Keep anyway under the Delete button" width="240">
+
+3. Run it. If Windows shows "Windows protected your PC", choose **More info → Run anyway**.
+4. Open **Tempo Chess** from the Start menu.
+5. Type your Chess.com username and pick your profile, or choose **Log in with Chess.com**.
 
 Tempo starts reviewing your games straight away, and you can use it while it works. Updates install in the background, and Tempo tells you when to restart.
 

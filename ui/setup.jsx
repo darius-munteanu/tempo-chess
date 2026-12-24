@@ -38,7 +38,7 @@ function Login({disabled,fail}){
   return()=>clearInterval(t)
  },[ready])
  if(!ready)return null
- return <button type="button" className="secondary full" disabled={disabled} onClick={()=>api('login',{}).then(()=>location.assign('https://www.chess.com/login')).catch(e=>fail(e.message))}>Or log in with Chess.com<ArrowRight size={16}/></button>
+ return <button type="button" className="secondary full login" disabled={disabled} onClick={()=>api('login',{}).then(()=>location.assign('https://www.chess.com/login')).catch(e=>fail(e.message))}>Or log in with Chess.com<ArrowRight size={16}/></button>
 }
 // Chess.com sends the player back here once they have signed in.
 export function LoggedIn(){
@@ -67,10 +67,10 @@ export function Setup({first=false,current=''}){
    wait(true);fail('')
    try{await choose(user)}catch(e){fail(e.message);wait(false)}
  }
- const form=<form className="setup-form" onSubmit={e=>{e.preventDefault();save(typed)}}>
+ const form=<form className="setup-form" onSubmit={e=>{e.preventDefault();if(typed)save(typed);else{fail('Type your username first.');e.target.elements[0].focus()}}}>
  <label htmlFor="chesscom-name">Chess.com username</label>
  <div className="row"><input id="chesscom-name" type="text" autoComplete="off" spellCheck={false} maxLength={80} aria-describedby="player-result" autoFocus={first} disabled={busy} value={name} onChange={e=>{set(e.target.value);fail('')}}/>
- <button className={first?'primary':'secondary'} disabled={busy||!typed||same}>{busy?<LoaderCircle className="spin" size={16}/>:first?'Import my games':'Switch'}{first&&!busy&&<ArrowRight size={16}/>}</button></div>
+ <button className={first?'primary':'secondary'} disabled={busy||(!first&&(!typed||same))}>{busy?<LoaderCircle className="spin" size={16}/>:first?'Import my games':'Switch'}{first&&!busy&&<ArrowRight size={16}/>}</button></div>
  <div id="player-result" aria-live="polite">
  {player?<Player p={player} pick={save} disabled={busy}/>:loading?<p>Looking for {typed}…</p>:missing&&!err&&<p>No player called {typed}. Check the spelling.</p>}</div>
  <Login disabled={busy} fail={fail}/>
