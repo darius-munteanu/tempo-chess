@@ -13,7 +13,7 @@ Free all-in-one app for chess improvements: free analysis, opening study, puzzle
 4. Open **Tempo Chess** from the Start menu.
 5. Type your Chess.com username and pick your profile, or choose **Log in with Chess.com**.
 
-Tempo starts reviewing your games straight away, and you can use it while it works. Updates install in the background, and Tempo tells you when to restart.
+Tempo starts reviewing your games straight away. You can play while it works, and the game you just finished is always reviewed first. Updates install in the background, and Tempo tells you when to restart.
 
 ## What it does
 

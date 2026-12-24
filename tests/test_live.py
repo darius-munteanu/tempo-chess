@@ -1,6 +1,6 @@
 """Live pickup, playing in Tempo, position chat and Lichess study search. No network traffic."""
 import testenv
-import json, tempfile, unittest
+import json, tempfile, threading, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -235,6 +235,38 @@ class Public(unittest.TestCase):
         self.assertEqual(server.play({'user':'not a name!'})['login'],'wait')
         self.assertEqual(server.play({'user':'Some_One'}),{'login':'done'})
         self.assertEqual([server.finish_login(),server.finish_login()],['Some_One',''])
+    def test_finished_game_goes_ahead_of_the_archive(self):
+        import engine,library
+        server.engine.init()
+        g=library.decode(testenv.record('1. a4 h5 2. a5 h4 3. a6 h3 1-0',n=77))
+        archive=library.decode(testenv.record('1. h4 a5 2. h5 a4 3. h6 a3 1-0',n=78))
+        seen=[]
+        def search(sf,fen,budget,**_):
+            seen.append((fen,budget,server.waiting.count));time.sleep(.01)
+            return dict(cp=0,pv=[],san=[],depth=1,budget=budget)
+        own={m['fen'] for m in g['moves'][1:]}
+        with patch.multiple(server,games={g['id']:g},grades={},ev={}),patch.object(engine,'search',search),patch.object(engine,'start',lambda *a,**k:Mock()),patch.object(server.study,'grade_game',lambda g,ev:[]):
+            with server.waiting:
+                scan=threading.Thread(target=lambda:engine.index({archive['id']:archive},lambda s:None,workers=1,quick=True,pause=server.step_aside))
+                scan.start();time.sleep(.2)
+                self.assertEqual(seen,[])  # The archive waits.
+                self.assertTrue(server.review_now(g['id'],engine.BASE))
+                self.assertTrue(own<={f for f,_,_ in seen})
+                self.assertEqual(server.grades[g['id']],[])
+            scan.join(10);self.assertFalse(scan.is_alive())
+            self.assertGreater(len(seen),len(own)+5)  # Then it carries on.
+            server.first_pass.append('newer')
+            try:self.assertFalse(server.review_now(g['id'],engine.OPEN))  # A newer game interrupts the closer look.
+            finally:server.first_pass.clear()
+        self.assertEqual(server.waiting.count,0)
+    def test_archive_keeps_one_worker_during_a_game(self):
+        with patch.object(server,'game_on',return_value=True):self.assertEqual([server.step_aside(n) for n in range(3)],[False,True,True])
+        self.assertFalse(server.step_aside(2))
+    def test_latest_request_goes_first(self):
+        server.first_pass.clear()
+        for gid in ('a','b','a'):server.hurry(gid)
+        try:self.assertEqual(server.first_pass,['a','b'])
+        finally:server.first_pass.clear()
     def test_new_scores_are_reported(self):
         with server.engine.connect() as db:pass
         server.engine.init()

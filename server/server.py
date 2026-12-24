@@ -15,7 +15,7 @@ from library import ROOT, DATA,key,USER
 
 from paths import APP, LAUNCH, PORT
 
-VERSION='1.0.0'
+VERSION='1.0.1'
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 lock=threading.Lock()
 ev={}
@@ -47,8 +47,9 @@ def refresh():
     global games,excluded,grades
     gs,skipped=library.load()
     load_scores()
-    newgrades={gid:study.grade_game(g,ev) for gid,g in gs.items()}
-    games,grades,excluded=gs,newgrades,skipped
+    with grading:
+        newgrades={gid:study.grade_game(g,ev) for gid,g in gs.items()}
+        games,grades,excluded=gs,newgrades,skipped
     status['version']+=1
 def get(gid):
     if gid not in games:raise HTTPException(404,'Game not found')
@@ -79,7 +80,11 @@ def pipeline(download, target='', startup=False, acquired=False):
                 if not startup and not result['changed'] and (status['analysis'] or all(v is not None for v in grades.values())):return
                 if result['changed'] or not games:
                     status.update(sync='Reading new games')
+                    known=set(games)
                     refresh()
+                    # After a first import everything is new, so only the latest game goes first.
+                    new=[gid for gid in games if gid not in known and grades.get(gid) is None]
+                    for gid in reversed(new[:5 if known else 1]):hurry(gid)
             except Exception as e:
                 status.update(error='Sync incomplete. Cached games retained. '+str(e)[:150])
                 refresh()  # An earlier month may have succeeded.
@@ -114,7 +119,11 @@ def pick_up(source):
         if playing['mine']:playing['checked']=time.monotonic()
     if not rows or not lock.acquire(timeout=30):return
     try:
-        if live.store(rows):refresh()
+        if live.store(rows):
+            refresh()
+            for row in sorted(rows,key=lambda r:r['end_time']):
+                gid=row['url'].rsplit('/',1)[-1]
+                if gid in games and grades.get(gid) is None:hurry(gid)
         finish_watch()
     finally:lock.release()
     analysis_requested.set()
@@ -138,6 +147,81 @@ def live_loop():
             stop.wait(source.pause)
             source.pause=min(live.PAUSE_MAX,source.pause*2)
 
+class Waiting:
+    """Counts the work someone is waiting for. The archive scan pauses while there is any."""
+    def __init__(self):self.count=0;self.guard=threading.Lock()
+    def __enter__(self):
+        with self.guard:self.count+=1
+    def __exit__(self,*_):
+        with self.guard:self.count-=1
+waiting=Waiting()
+class EngineLock:
+    """One interactive search at a time, ahead of the archive scan."""
+    def __init__(self):self.lock=threading.Lock()
+    def __enter__(self):
+        waiting.__enter__()
+        self.lock.acquire()
+    def __exit__(self,*_):
+        self.lock.release()
+        waiting.__exit__()
+
+def step_aside(n):
+    """The archive scan stops for anything someone is waiting for, and keeps one worker during a game."""
+    return waiting.count>0 or (n>0 and game_on())
+
+# Games to review ahead of the archive: ones that just finished or were just opened.
+# Each gets a quick review first, then a closer one when no other game is waiting.
+first_pass=[]
+second_pass=[]
+urgent=threading.Condition()
+grading=threading.RLock()
+def hurry(gid):
+    with urgent:
+        if gid in first_pass:first_pass.remove(gid)
+        first_pass.insert(0,gid)
+        urgent.notify()
+
+def review_now(gid,budget):
+    """Returns False if a newer request interrupted it."""
+    g=games.get(gid)
+    if not g:return True
+    todo={key(fen):fen for fen in [m['fen'] for m in g['moves']]+[g['final']]}
+    todo=[(k,fen) for k,fen in todo.items() if ev.get(k,{}).get('budget',0)<budget]
+    done=[];shown=[time.monotonic()]
+    def found(k,v):
+        done.append((k,v));ev[k]=v
+        if budget==engine.BASE and time.monotonic()-shown[0]>1.5:
+            shown[0]=time.monotonic();status['version']+=1
+    def interrupted():return stop.is_set() or (budget>engine.BASE and bool(first_pass))
+    with waiting:
+        try:engine.rush(todo,budget,found,interrupted)
+        finally:
+            with engine.connect() as db:engine.save(db,done)
+    with grading:
+        if gid in games:grades[gid]=study.grade_game(games[gid],ev)
+    status['version']+=1
+    return len(done)==len(todo)
+
+def urgent_loop():
+    while not stop.is_set():
+        with urgent:
+            if not first_pass and not second_pass:urgent.wait(1)
+            quick=bool(first_pass)
+            gid=first_pass[0] if quick else second_pass[0] if second_pass else None
+        if gid is None:continue
+        try:finished=review_now(gid,engine.BASE if quick else engine.OPEN)
+        except Exception:
+            traceback.print_exc()
+            finished=True
+        with urgent:
+            if finished:
+                queue=first_pass if quick else second_pass
+                if gid in queue:queue.remove(gid)
+                if quick:
+                    if gid in second_pass:second_pass.remove(gid)
+                    second_pass.insert(0,gid)
+                    del second_pass[8:]
+
 class Interrupted:
     """Deepening the archive gives way as soon as a new game needs its first review."""
     @staticmethod
@@ -148,7 +232,7 @@ def analyse_archive():
     # delay publication of the next finished game or block a manual refresh.
     try:
         status.update(analysis='Checking positions')
-        last=[time.monotonic()]
+        began=time.monotonic();last=[began]
         def publish(force=False):
             if load_scores() or force:
                 for gid,g in list(games.items()):
@@ -156,16 +240,17 @@ def analyse_archive():
                 status['version']+=1
         def cb(label,s):
             status.update(analysis=label+' · '+s)
-            if time.monotonic()-last[0]>25:
+            # Show the first results quickly, then update less often.
+            if time.monotonic()-last[0]>min(25,3+(time.monotonic()-began)/4):
                 last[0]=time.monotonic()
                 publish()
         pending={gid:g for gid,g in list(games.items()) if grades.get(gid) is None}
         if pending:
-            engine.index(pending,lambda s:cb('First review',s),workers=engine.WORKERS,stop=stop,quick=True)
+            engine.index(pending,lambda s:cb('First review',s),workers=engine.WORKERS,stop=stop,quick=True,pause=step_aside)
             publish()
         if analysis_requested.is_set():return
         status.update(analysis='Deepening Stockfish review')
-        engine.index(games.copy(),lambda s:cb('Deep review',s),workers=engine.WORKERS,stop=Interrupted)
+        engine.index(games.copy(),lambda s:cb('Deep review',s),workers=engine.WORKERS,stop=Interrupted,pause=step_aside)
         publish(True)
     except Exception as e:
         traceback.print_exc()
@@ -204,6 +289,7 @@ def last_sync():
     return sync.stamp('last_sync')
 def deepen(gid):
     g=get(gid)
+    waiting.__enter__()
     try:
         sf=engine.start(3)
         try:
@@ -223,6 +309,7 @@ def deepen(gid):
         traceback.print_exc()
         status.update(error=str(e)[:200])
     finally:
+        waiting.__exit__()
         jobs.pop(gid,None)
         status['version']+=1
 
@@ -244,7 +331,7 @@ async def local(request:Request,call_next):
 @app.get('/api/status')
 def state():
     active=current_watch()
-    return dict({**status,'build':BUILD,'playing':game_on(),'game_url':'https://www.chess.com'+playing['path'] if game_on() else '','interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
+    return dict({**status,'build':BUILD,'urgent':len(first_pass),'playing':game_on(),'game_url':'https://www.chess.com'+playing['path'] if game_on() else '','interval':sync.WATCH_INTERVAL if active else sync.INTERVAL},
       watch={k:active[k] for k in ('gid','tc','until')} if active else None,
       jobs=jobs.copy(),last=last_sync(),coach=coach.device if coach.available() else '',coachSetup=coach_setup.status(),update=update.status(),user=USER,setup=not sync.SETUP_DONE,app=VERSION,
       reviewed=sum(r is not None for r in grades.values()),total=len(games),excluded=excluded)
@@ -254,6 +341,7 @@ def listing():
 @app.get('/api/game/{gid}')
 def game(gid:str):
     g=get(gid)
+    if grades.get(gid) is None and gid not in first_pass:hurry(gid)
     d=study.report(g,ev)
     d['setups']=setups.highlights(g,games.values()) if g['kind']!='pgn' else []
     d['pauses']=sorted(setups.pauses(g),key=lambda i:-g['moves'][i]['spent'])
@@ -351,6 +439,7 @@ def paste(data:dict):
     games[gid]=g
     grades[gid]=study.grade_game(g,ev)
     status['version']+=1
+    hurry(gid)
     if not jobs:do_deep(gid)
     else:bg(deepen,gid)
     return gid
@@ -369,7 +458,7 @@ def checkfen(fen):
         if not b.is_valid():raise ValueError()
         return b
     except Exception:raise HTTPException(400,"Invalid board")
-engine_lock=threading.Lock()
+engine_lock=EngineLock()
 def examine(fen,n=130000,only=None,skill=None):
     checkfen(fen)
     with engine_lock:
@@ -465,8 +554,8 @@ def finish_login():
     return user
 @app.post('/api/play')
 def play(data:dict):
-    waiting=time.monotonic()<login['until']
-    if waiting and sync.USERNAME.fullmatch(str(data.get('user') or '')):
+    signing_in=time.monotonic()<login['until']
+    if signing_in and sync.USERNAME.fullmatch(str(data.get('user') or '')):
         login.update(until=0.0,user=data['user'])
         return dict(login='done')
     gid=str(data.get('gid') or '')
@@ -480,7 +569,7 @@ def play(data:dict):
     if data.get('ended') and gid:live_wake.set()  # The result is on screen, so look now.
     latest=next((g for g in games.values() if g['kind']!='pgn'),None)
     ready=lambda g:dict(id=g['id'],graded=grades.get(g['id']) is not None)
-    return dict(playing=game_on(),game=ready(games[gid]) if gid in games else None,latest=ready(latest) if latest else None,login='wait' if waiting else '')
+    return dict(playing=game_on(),game=ready(games[gid]) if gid in games else None,latest=ready(latest) if latest else None,login='wait' if signing_in else '')
 
 @app.get('/api/pgn/{gid}')
 def export(gid:str):
@@ -567,6 +656,7 @@ def main(sock,splash,opener,argv=sys.argv):
     global service
     engine.init()
     refresh()
+    bg(urgent_loop)
     bg(analysis_loop)
     bg(sync_loop)
     bg(live_loop)

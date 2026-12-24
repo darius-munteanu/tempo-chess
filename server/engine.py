@@ -7,6 +7,8 @@ EXE=next((ROOT/'engine'/'stockfish').glob('*.exe'),None)
 DB=PROFILE/'tempo.db'
 # Leave capacity for the rest of the computer during long archive scans.
 WORKERS=max(1,min(3,(os.cpu_count() or 2)//2))
+# A game someone is waiting for can use more, because the archive scan pauses for it.
+RUSH=max(1,min(6,(os.cpu_count() or 2)//2))
 BASE=22000
 OPEN=180000
 DEEP=520000
@@ -24,9 +26,9 @@ def init():
         create table if not exists practice_help(t real primary key, kind text);
         create table if not exists attempts(t real, k text, gid text, ply int, ok int, answer text);
         """)
-def start(threads=1):
+def start(threads=1,background=False):
     if EXE is None:raise RuntimeError('Stockfish is missing. Reinstall Tempo, or run installer/build.ps1 if you are working from source.')
-    sf=chess.engine.SimpleEngine.popen_uci(str(EXE),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    sf=chess.engine.SimpleEngine.popen_uci(str(EXE),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)|(getattr(subprocess,'BELOW_NORMAL_PRIORITY_CLASS',0) if background else 0))
     sf.configure({'Threads':threads,'Hash':96 if threads==1 else 256})
     return sf
 def search(sf,fen,budget,lines=2,only=None,skill=None):
@@ -54,7 +56,23 @@ def save(db,batch):
         db.executemany("""INSERT INTO evals VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET
             budget=excluded.budget,payload=excluded.payload where excluded.budget>=evals.budget""",
             [(k,v['budget'],json.dumps(v,separators=(',',':'))) for k,v in batch])
-def index(gs,progress=print,workers=4,stop=None,quick=False):
+def rush(positions,budget,found,stop):
+    """Evaluate a few positions as fast as this computer allows. Calls found(k,v) from its workers."""
+    it=iter(positions)
+    turn=threading.Lock()
+    def work(_):
+        sf=start()
+        try:
+            while not stop():
+                with turn:item=next(it,None)
+                if item is None:return
+                found(item[0],search(sf,item[1],budget))
+        finally:sf.quit()
+    n=min(RUSH,len(positions))
+    if n:
+        with ThreadPoolExecutor(max_workers=n) as pool:list(pool.map(work,range(n)))
+def index(gs,progress=print,workers=4,stop=None,quick=False,pause=None):
+    """Fill in missing evaluations. `pause(n)` says whether worker n should step aside for now."""
     init()
     ranked={}
     counts=Counter()
@@ -73,9 +91,9 @@ def index(gs,progress=print,workers=4,stop=None,quick=False):
     lock=threading.Lock()
     it=iter(todo)
     t0=time.time()
-    def work(_):
+    def work(n):
         nonlocal count
-        sf=start()
+        sf=start(background=True)
         db=connect()
         batch=[]
         def flush():
@@ -88,6 +106,9 @@ def index(gs,progress=print,workers=4,stop=None,quick=False):
             batch.clear()
         try:
             for k,fen,budget in it:
+                if pause and pause(n):
+                    flush()
+                    while pause(n) and not (stop and stop.is_set()):time.sleep(.05)
                 if stop and stop.is_set():break
                 v=search(sf,fen,budget)
                 batch.append((k,v))

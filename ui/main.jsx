@@ -174,6 +174,8 @@ function App(){
    window.addEventListener('keydown',key)
    return()=>{clearInterval(poll.current);window.removeEventListener('focus',foreground);document.removeEventListener('visibilitychange',foreground);window.removeEventListener('keydown',key)}
  },[])
+ // Follow a game that is being reviewed right now more closely.
+ useEffect(()=>{if(!status?.urgent)return;const t=setInterval(update,700);return()=>clearInterval(t)},[!!status?.urgent])
  useEffect(()=>{
    if(!games)return
    if(!start||(!start.gid&&games.length)){
